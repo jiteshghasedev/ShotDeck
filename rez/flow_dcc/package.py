@@ -18,6 +18,7 @@ requires = [
 
 variants = [
     ["platform-linux", "arch-x86_64"],
+    ["platform-windows", "arch-AMD64"],
 ]
 
 build_command = "python {root}/REZ_INSTALLER.py"

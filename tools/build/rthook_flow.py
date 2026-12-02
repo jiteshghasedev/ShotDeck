@@ -8,11 +8,18 @@ import os
 import sys
 
 # PySide6 renders the tiles wrong under Rocky 9's wayland session.
-os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-# ShotGrid credentials, root-owned, one file per workstation (DEPLOY-ROCKY9 §5).
-# Same file flow.sh sources; KEY=value lines, # comments, optional quotes.
-_ENV_FILE = os.environ.get("FLOW_ENV_FILE", "/etc/sgdesk/sgdesk.env")
+# ShotGrid credentials, one file per workstation that only Flow users can
+# read: /etc/sgdesk/sgdesk.env (root-owned, DEPLOY-ROCKY9 §5), or on Windows
+# C:\ProgramData\Flow\sgdesk.env (IT sets its ACL). Same file flow.sh
+# sources; KEY=value lines, # comments, optional quotes. Variables already
+# set (GPO, the user) win.
+_ENV_FILE = os.environ.get("FLOW_ENV_FILE") or (
+    os.path.join(os.environ.get("PROGRAMDATA", r"C:\ProgramData"), "Flow",
+                 "sgdesk.env")
+    if sys.platform == "win32" else "/etc/sgdesk/sgdesk.env")
 try:
     with open(_ENV_FILE) as fh:
         for line in fh:

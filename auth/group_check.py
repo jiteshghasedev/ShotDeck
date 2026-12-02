@@ -3,7 +3,8 @@
 Two independent answers to the same question, "is this user in ai-users":
 
     local  -- `id -nG <user>`, which on a domain-joined Rocky box lists the AD
-              groups SSSD resolved at OS login. No password, no network call.
+              groups SSSD resolved at OS login; on Windows `whoami /groups`
+              for the logged-in user. No password, no network call.
     ldap   -- a search against the directory over an already-bound connection.
 
 Both return a tri-state: True (in group), False (definitely not in group) or
@@ -11,8 +12,11 @@ None (could not determine — not domain-joined, id missing, search failed).
 None is never treated as authorized; the caller falls back or fails closed.
 """
 
+import csv
+import getpass
 import shutil
 import subprocess
+import sys
 
 import applog
 
@@ -27,8 +31,10 @@ def local_groups(username, timeout=5):
     """Group names for username per the OS, or None if they can't be listed."""
     if not username:
         return None
+    if sys.platform == "win32":
+        return windows_groups(username, timeout)
     if not shutil.which("id"):
-        # Windows dev box, or a container without coreutils.
+        # A container without coreutils.
         return None
     try:
         out = subprocess.run(
@@ -43,6 +49,27 @@ def local_groups(username, timeout=5):
         log.info("id -nG %s: %s", username, (out.stderr or "").strip())
         return None
     return out.stdout.split()
+
+
+def windows_groups(username, timeout=5, run=subprocess.run):
+    """The logged-in Windows user's groups, nested AD groups included, from
+    `whoami /groups`: the token Windows built at domain login, so no
+    password. Only for the user running Flow; anyone else is None."""
+    bare = username.split("\\")[-1].split("@")[0]     # DOMAIN\me, me@domain
+    if bare.lower() != getpass.getuser().lower():
+        return None
+    try:
+        out = run(["whoami", "/groups", "/fo", "csv", "/nh"],
+                  capture_output=True, text=True, timeout=timeout,
+                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:
+        log.warning("whoami /groups failed: %s", e)
+        return None
+    if out.returncode != 0:
+        return None
+    # "DOMAIN\ai-users","Group","S-1-5-21-...","Mandatory group, ..."
+    return [row[0].split("\\")[-1] for row in csv.reader(
+        out.stdout.splitlines()) if row]
 
 
 def in_group_local(username, group, timeout=5):

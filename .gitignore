@@ -31,3 +31,7 @@ launch_flow.sh
 # Local test environment: generated folders and per-user state.
 test_env/jobs/
 test_env/_state/
+
+# PyInstaller output (tools/build/build_*.sh, build_windows.ps1).
+/build/
+/dist/

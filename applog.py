@@ -66,10 +66,12 @@ def setup(verbose=False):
     file_handler.setFormatter(fmt)
     _log.addHandler(file_handler)
 
-    # Console, so `python main.py` in a terminal shows the same thing.
-    stream_handler = logging.StreamHandler(sys.stdout)
-    stream_handler.setFormatter(fmt)
-    _log.addHandler(stream_handler)
+    # Console, so `python main.py` in a terminal shows the same thing. The
+    # windowed Windows build has no console: sys.stdout is None there.
+    if sys.stdout is not None:
+        stream_handler = logging.StreamHandler(sys.stdout)
+        stream_handler.setFormatter(fmt)
+        _log.addHandler(stream_handler)
 
     fanout = _FanoutHandler()
     fanout.setFormatter(fmt)

@@ -12,6 +12,7 @@ authors = ["pipeline"]
 # keep the install layout consistent with the studio's other packages.
 variants = [
     ["platform-linux", "arch-x86_64"],
+    ["platform-windows", "arch-AMD64"],
 ]
 
 build_command = "python {root}/REZ_INSTALLER.py"
