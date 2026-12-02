@@ -22,7 +22,7 @@ import subprocess
 import sys
 import uuid
 
-from . import context, pathmap, paths
+from . import context, lock, pathmap, paths
 
 QUEUE_DIR = os.environ.get(
     "FLOW_PENDING_VERSIONS", os.path.expanduser("~/.flow/pending_versions"))
@@ -243,10 +243,4 @@ def stalled(job):
     pid = job.get("pid")
     if job.get("error") or not pid:
         return True
-    if os.name != "posix":              # os.kill(pid, 0) is Ctrl+C there
-        return False
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return True
-    return False
+    return not lock.alive(pid)          # Windows too (lock._alive_windows)

@@ -82,7 +82,7 @@ def holder(path):
         return None
     mine = me()
     if info.get("host") == mine["host"]:
-        if info.get("pid") == mine["pid"] or not _alive(info.get("pid")):
+        if info.get("pid") == mine["pid"] or not alive(info.get("pid")):
             return None
     if stale(info):
         return None
@@ -169,14 +169,34 @@ def _remove(target):
         pass
 
 
-def _alive(pid):
+def alive(pid):
     """Whether a pid on this workstation is still running."""
-    if not isinstance(pid, int):
+    if not isinstance(pid, int) or pid <= 0:
         return False
-    if os.name != "posix":
-        return True        # os.kill(pid, 0) would terminate it on Windows
+    if os.name == "nt":
+        return _alive_windows(pid)  # os.kill(pid, 0) would terminate it there
     try:
         os.kill(pid, 0)
     except OSError as e:
         return e.errno == errno.EPERM
     return True
+
+
+def _alive_windows(pid):
+    """OpenProcess + GetExitCodeProcess: running while the exit code is
+    STILL_ACTIVE. A process we may not open (another user's) is running."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    query, still_active, access_denied = 0x1000, 259, 5
+    handle = kernel32.OpenProcess(query, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == access_denied
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True             # cannot tell: never take a live lock
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)

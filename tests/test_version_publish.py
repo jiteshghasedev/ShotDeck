@@ -117,3 +117,20 @@ def test_a_mail_that_cannot_go_does_not_hold_the_publish():
     assert done["done"] == ["movie", "version", "upload", "mail"]
     assert "No route" in done["mail_error"]
     assert version_publish.pending() == []
+
+
+def test_a_dead_worker_is_seen_on_every_os():
+    import subprocess
+    import sys
+    from flow_dcc import lock
+
+    assert lock.alive(os.getpid())
+    done = subprocess.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    assert not lock.alive(done.pid), "an exited worker is gone"
+    assert not lock.alive(None) and not lock.alive(0)
+    job = {"host": __import__("socket").gethostname(), "pid": done.pid,
+           "error": ""}
+    assert version_publish.stalled(job), "resumed by Retry Pending Publishes"
+    job["pid"] = os.getpid()
+    assert not version_publish.stalled(job), "still running: left alone"

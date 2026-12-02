@@ -78,6 +78,10 @@ def main(argv):
     passed = failed = 0
     failures = []
     for name in modules:
+        # tests/ is git-ignored, so a clone holds only the tracked modules.
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            print(f"skip  {name} (not in this checkout)")
+            continue
         module = importlib.import_module(name)
         setup = getattr(module, "setup_module", None)
         if setup:
