@@ -228,7 +228,9 @@ def start(job, runner=None, movie_tool=None):
         process = subprocess.Popen(
             job["runner"] + [WORKER, job["_file"]], stdout=out,
             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            start_new_session=True)
+            start_new_session=True,
+            # Windows: no console window for the worker.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     job["pid"] = process.pid
     save(job)
     return process

@@ -12,6 +12,10 @@ import context as ctx_mod
 import rez_scan
 from env_resolver import build_env
 
+# Windows: no console window for rez, a DCC or a background worker started
+# from Flow; their output goes to the launch log anyway. 0 elsewhere.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 log = applog.get()
 
 
@@ -86,6 +90,7 @@ def launch(project, software, login=None, email=None, task=None,
                 spawn,
                 env=env,
                 start_new_session=True,   # survive Flow exiting
+                creationflags=NO_WINDOW,
                 stdout=out,
                 stderr=subprocess.STDOUT,
             )
@@ -361,6 +366,8 @@ def _scopes_work():
     global _SCOPES_WORK
     if _SCOPES_WORK is None:
         _SCOPES_WORK = False
+        if not sys.platform.startswith("linux"):
+            return False    # Windows: a child already outlives its parent
         if shutil.which("systemd-run"):
             try:
                 _SCOPES_WORK = subprocess.call(

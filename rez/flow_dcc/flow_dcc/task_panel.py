@@ -20,11 +20,11 @@ with a fake ShotGrid; only show() needs Qt.
 import getpass
 import os
 import re
-import subprocess
 import tempfile
 import threading
 
 from . import context, shotgrid
+from .paths import reveal
 
 TASK_FIELDS = ["content", "sg_status_list", "due_date", "entity", "step",
                "project", "sg_assigned_to", "task_reviewers"]
@@ -516,9 +516,7 @@ def _panel_class():
             try:
                 folder = os.path.dirname(
                     self._busy(download_images, self.sg, thread)[0])
-                subprocess.Popen(
-                    [os.environ.get("FLOW_FILE_MANAGER", "xdg-open"), folder],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                reveal(folder)
             except Exception as e:
                 QtWidgets.QMessageBox.warning(self, "Flow",
                                               "Could not open the images:\n\n%s" % e)

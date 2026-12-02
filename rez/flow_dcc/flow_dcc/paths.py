@@ -359,3 +359,15 @@ def _owner(path):
         return pwd.getpwuid(os.stat(path).st_uid).pw_name
     except Exception:
         return ""
+
+
+def reveal(folder):
+    """Open folder in the desktop's file manager: Explorer on Windows,
+    FLOW_FILE_MANAGER (xdg-open by default) elsewhere."""
+    opener = os.environ.get("FLOW_FILE_MANAGER")
+    if os.name == "nt" and not opener:
+        os.startfile(os.path.normpath(folder))
+        return
+    import subprocess
+    subprocess.Popen([opener or "xdg-open", folder], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

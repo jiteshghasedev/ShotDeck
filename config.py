@@ -92,7 +92,9 @@ ENTITY_SUBFOLDERS = [
 
 # Rocky 9 desktop: xdg-open picks the session's file manager. Override with
 # FLOW_FILE_MANAGER=nautilus (or dolphin, thunar, nemo) if that misfires.
-FILE_MANAGER = os.environ.get("FLOW_FILE_MANAGER", "xdg-open")
+# Empty on Windows: folders open in Explorer, pages in the default browser.
+FILE_MANAGER = os.environ.get("FLOW_FILE_MANAGER",
+                              "" if sys.platform == "win32" else "xdg-open")
 
 # Two kill-switches for isolating a hard crash on a workstation. Both are on
 # by default; setting either to 0 removes a whole class of Qt work from the

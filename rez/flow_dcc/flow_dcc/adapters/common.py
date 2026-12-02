@@ -8,7 +8,6 @@ for a host with no Qt to show picker.ask().
 
 import functools
 import os
-import subprocess
 import sys
 
 from . import MENU_NAME
@@ -531,13 +530,9 @@ def _open(adapter, folder, label):
             label, folder))
         return None
 
-    opener = os.environ.get("FLOW_FILE_MANAGER", "xdg-open")
     try:
-        subprocess.Popen([opener, folder], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        paths.reveal(folder)
     except (OSError, ValueError) as e:
-        # start_new_session is POSIX-only; the farm is Linux, but a developer
-        # box should get the path rather than a traceback.
         adapter.message("Could not open {0}: {1}".format(folder, e))
         return None
     return folder

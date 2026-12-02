@@ -148,7 +148,7 @@ def test_a_roto_project_is_built_published_and_its_splines_exported():
         assert [j["name"] for j, _, _ in started] == [
             name + "_mb", name + "_nmb"]
         _, runner, tool = started[0]
-        assert tool == "ffmpeg" and "python3" in runner[0]
+        assert tool == "ffmpeg" and "python" in runner[0]   # python3 on Linux
         assert os.path.isfile(roto + "/workfile/" + name +
                               ".sfx/project.sfx")
         assert os.path.isfile(shot + "/nuke/roto/publish/" + name +

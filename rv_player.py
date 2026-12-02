@@ -32,7 +32,7 @@ import config
 import context
 import rez_scan
 from env_resolver import build_env
-from launcher import LaunchError, outlive_flow, _quote
+from launcher import NO_WINDOW, LaunchError, outlive_flow, _quote
 
 log = applog.get()
 
@@ -282,6 +282,7 @@ def open_paths(paths, mode="", project=None, notes=None):
                 outlive_flow(cmd, "rv"),
                 env=env,
                 start_new_session=True,
+                creationflags=NO_WINDOW,
                 stdout=out,
                 stderr=subprocess.STDOUT,
             )

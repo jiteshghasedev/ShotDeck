@@ -320,6 +320,8 @@ def export_splines():
 
 def publish_runner():
     """A plain Python runs the background publish; ffmpeg makes the movie."""
+    if os.name == "nt":                 # Windows has python.exe, not python3
+        return [shutil.which("python") or "python"]
     return [shutil.which("python3") or "/usr/bin/python3"]
 
 

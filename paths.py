@@ -75,12 +75,15 @@ def open_url(url):
     Same opener as the folders, because xdg-open is the desktop's own idea of
     what a URL should do -- Flow does not need its own browser handling.
     """
+    log.info("opening %s", url)
+    if not config.FILE_MANAGER:
+        os.startfile(url)               # Windows: the default browser
+        return
     opener = config.FILE_MANAGER
-    if opener and shutil.which(opener.split()[0]) is None:
+    if shutil.which(opener.split()[0]) is None:
         raise RuntimeError(
             f"{opener.split()[0]} is not installed, so the page can't be "
             f"opened.\n\nURL:\n{url}")
-    log.info("opening %s", url)
     subprocess.Popen(opener.split() + [url], start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -90,13 +93,16 @@ def open_folder(path):
     if not os.path.isdir(path):
         raise RuntimeError(f"Folder does not exist:\n{path}")
 
+    log.info("opening folder: %s", path)
+    if not config.FILE_MANAGER:
+        os.startfile(os.path.normpath(path))    # Windows: Explorer
+        return
     opener = config.FILE_MANAGER
-    if opener and shutil.which(opener.split()[0]) is None:
+    if shutil.which(opener.split()[0]) is None:
         raise RuntimeError(
             f"{opener.split()[0]} is not installed, so the folder can't be "
             f"opened.\n\nPath:\n{path}")
 
     cmd = opener.split() + [path]
-    log.info("opening folder: %s", path)
     subprocess.Popen(cmd, start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
