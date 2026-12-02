@@ -142,6 +142,8 @@ class HomeTasks(TaskMenu, QWidget):
         self._status_labels = {}
         self._loading = False
         self._chip = ALL
+        self._task_name = ""         # right-click the Task column: one name
+        self._unnamed = []           # the rows before that filter
         self._sort = (self.COL_DUE, Qt.AscendingOrder)
         self._last_launch = ui_state.get("last_launch", {})
         self._projects = {}          # id -> full Project dict, for folders
@@ -219,6 +221,8 @@ class HomeTasks(TaskMenu, QWidget):
         header.setSortIndicatorShown(True)
         header.setSortIndicator(*self._sort)
         header.sectionClicked.connect(self._on_header_clicked)
+        header.setContextMenuPolicy(Qt.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._on_header_menu)
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(38)
         resizable(self.table, "home_tasks_table",
@@ -348,7 +352,67 @@ class HomeTasks(TaskMenu, QWidget):
         self._chip = key
         self._rebuild()
 
+    # -- task name filter (right-click the Task column) -----------------------
+
+    def task_names(self):
+        """{lower-case name: (name as shown, count)} of the tasks in view
+        before this filter, so every name can be picked."""
+        found = {}
+        for t in self._unnamed:
+            name = (t.get("content") or "").strip()
+            if name:
+                shown, n = found.get(name.lower(), (name, 0))
+                found[name.lower()] = (shown, n + 1)
+        return found
+
+    def set_task_name(self, name):
+        """Only tasks called name ("roto", "comp"); "" shows every task."""
+        self._task_name = (name or "").lower()
+        label = self.COLS[0]
+        if self._task_name:
+            shown = self.task_names().get(self._task_name, (name, 0))[0]
+            label = f"Task: {shown}"
+        self.table.setHorizontalHeaderItem(0, QTableWidgetItem(label))
+        self._rebuild()
+
+    def _fill_task_filter(self, menu):
+        everything = menu.addAction("All tasks")
+        everything.setCheckable(True)
+        everything.setChecked(not self._task_name)
+        everything.triggered.connect(lambda: self.set_task_name(""))
+        menu.addSeparator()
+        for key, (shown, n) in sorted(self.task_names().items()):
+            act = menu.addAction(f"{shown}  ({n})")
+            act.setCheckable(True)
+            act.setChecked(key == self._task_name)
+            act.triggered.connect(
+                lambda _=False, k=key: self.set_task_name(k))
+
+    def _on_header_menu(self, pos):
+        header = self.table.horizontalHeader()
+        if header.logicalIndexAt(pos) != 0:
+            return
+        menu = QMenu(self)
+        self._fill_task_filter(menu)
+        menu.exec(header.mapToGlobal(pos))
+
+    def _add_filter_actions(self, menu, task, column):
+        """Right-click on the Task column: show only tasks of this name."""
+        if column != 0:
+            return
+        name = (task.get("content") or "").strip()
+        if name and name.lower() != self._task_name:
+            menu.addAction(f"Show only “{name}” tasks").triggered.connect(
+                lambda: self.set_task_name(name))
+        if self._task_name:
+            menu.addAction("Show all tasks").triggered.connect(
+                lambda: self.set_task_name(""))
+        self._fill_task_filter(menu.addMenu("Filter by task name"))
+        menu.addSeparator()
+
     def clear_filters(self):
+        self._task_name = ""
+        self.table.setHorizontalHeaderItem(0, QTableWidgetItem(self.COLS[0]))
         self._chip = ALL
         self.search.clear()                     # each rebuilds via the signal
         self.artist_box.setCurrentIndex(0)
@@ -501,6 +565,11 @@ class HomeTasks(TaskMenu, QWidget):
         text = self.search.text().strip()
         if text:
             in_project = matches(in_project, text, limit=None)
+        self._unnamed = in_project
+        if self._task_name:
+            in_project = [t for t in in_project
+                          if (t.get("content") or "").strip().lower()
+                          == self._task_name]
         self._refresh_chips(in_project)
         self._rows = self._sorted(filter_tasks(in_project, chip=self._chip))
 
@@ -551,6 +620,7 @@ class HomeTasks(TaskMenu, QWidget):
             what = self._chip_label(self._chip) if self._chip != ALL else ""
             self.filtered_title.setText(
                 "No tasks match" + (f" {what}" if what else "")
+                + (f" “{self._task_name}”" if self._task_name else "")
                 + (f" “{text}”" if text else "")
                 + (f" for {artist}" if artist else "")
                 + (f" in {where}" if where else ""))

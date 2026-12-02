@@ -15,7 +15,29 @@ From 1.3.1, `APP_VERSION` is the repo's release: the git tag is
 For each release: bump the number that changed, add a section here, commit,
 then tag it (`git tag v1.3.1`).
 
-## Flow 1.3.3, flow_dcc 1.7.0 (unreleased)
+## Flow 1.3.4, flow_dcc 1.8.0
+
+Flow
+- Home: right-click the Task column to filter by task name (roto, paint,
+  comp...). The header menu lists every name with a count; a task cell's
+  menu adds "Show only <name> tasks", "Show all tasks" and the same list.
+  The header reads "Task: roto" while filtered; Clear filters resets it.
+
+flow_dcc
+- Nuke: the Write's Flow tab has a Render version dropdown listing this
+  script's render folders on disk. Picking one points the Write at that
+  version's for_approval folder and unticks Follow script version, so an
+  older version can be rendered again; "script version" goes back.
+- Silhouette: Publish... and Render Path... ask for the pass, mb or nmb.
+  Frames go to `<renders>/<name>/for_approval/<name>_mb/` (or `_nmb`) and
+  publish to `elements/roto/<name>/for_approval/<name>_mb/`, each pass as
+  its own ShotGrid Version with a movie. The scene is published with the
+  first pass only (ADR 0019).
+- Silhouette: Export Splines checks the file was written. It reports a
+  file the exporter wrote under another name, or that nothing was
+  exported, instead of always saying "exported".
+
+## Flow 1.3.3, flow_dcc 1.7.0 (not tagged)
 
 Flow
 - Launches export `FLOW_ARTIST`: the artist's ShotGrid first name,

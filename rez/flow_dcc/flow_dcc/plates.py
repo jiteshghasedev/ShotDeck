@@ -21,20 +21,36 @@ FOR_APPROVAL = "for_approval"
 PUBLISH_COPIES = {"roto": "elements/roto"}
 
 
-def publish_copy(render_folder, ctx=None):
+def publish_copy(render_folder, ctx=None, render_name=None):
     """Copy <renders>/<name>/ (workfile/ and for_approval/) to the
     department's publish folder, e.g. elements/roto/<name>/. Returns the new
-    folder, or None for a department that publishes in place."""
+    folder, or None for a department that publishes in place.
+
+    With render_name (a Silhouette pass, <name>_mb), only that pass's
+    for_approval/<render_name>/ goes, plus workfile/ the first time, so mb
+    and nmb publish one after the other into the same folder."""
     ctx = ctx or context.get()
     target = PUBLISH_COPIES.get((ctx.department or "").lower())
     if not target or not ctx.entity_root:
         return None
     destination = "{0}/{1}/{2}".format(ctx.entity_root, target,
                                        os.path.basename(render_folder))
-    if os.path.exists(destination):
-        raise ValueError("Already published:\n" + destination)
-    shutil.copytree(render_folder, destination)
+    if not render_name:
+        if os.path.exists(destination):
+            raise ValueError("Already published:\n" + destination)
+        shutil.copytree(render_folder, destination)
+        return destination
+    frames = "{0}/{1}/{2}".format(destination, FOR_APPROVAL, render_name)
+    if os.path.exists(frames):
+        raise ValueError("Already published:\n" + frames)
+    shutil.copytree("{0}/{1}/{2}".format(render_folder, FOR_APPROVAL,
+                                         render_name), frames)
+    workfile = render_folder + "/" + WORKFILE
+    if os.path.isdir(workfile) and \
+            not os.path.exists(destination + "/" + WORKFILE):
+        shutil.copytree(workfile, destination + "/" + WORKFILE)
     return destination
+
 
 IMAGES = (".exr", ".dpx", ".tif", ".tiff", ".png", ".jpg", ".jpeg")
 MOVIES = (".mov", ".mp4", ".mxf")
@@ -138,10 +154,12 @@ def _scan(root):
     return list(found.values())
 
 
-def write_path(ctx=None, script=None):
+def write_path(ctx=None, script=None, suffix=""):
     """Nuke Write path under the render folder, named after the script:
     <renders>/<name>/for_approval/<name>/<name>.%04d.exr. The script itself
     is copied beside it, into <renders>/<name>/workfile/ (workfile_for).
+    A suffix (Silhouette's "_mb") names the frames and their folder only:
+    <renders>/<name>/for_approval/<name>_mb/<name>_mb.%04d.exr.
 
     A plain path an artist can read; the Nuke adapter re-points it when the
     script is saved under a new version. An unsaved script has no name yet,
@@ -154,7 +172,30 @@ def write_path(ctx=None, script=None):
         name = os.path.splitext(os.path.basename(script))[0]
     else:
         name = "[file rootname [file tail [value root.name]]]"
-    return "{0}/{1}/{2}/{1}/{1}.%04d.exr".format(folder, name, FOR_APPROVAL)
+    return "{0}/{1}/{2}/{3}/{3}.%04d.exr".format(folder, name, FOR_APPROVAL,
+                                                 name + suffix)
+
+
+_VERSION_TAIL_RE = re.compile(r"_v\d+$", re.IGNORECASE)
+
+
+def render_versions(ctx=None, script=None):
+    """Render folders on disk that a Write can render into again, newest
+    first: <renders>/<name>/ with a for_approval/ inside. Given a script,
+    only that script's own versions (same name up to _v0003)."""
+    folder = renders_dir(ctx)
+    if not folder or not os.path.isdir(folder):
+        return []
+    prefix = None
+    if script:
+        name = os.path.splitext(os.path.basename(script))[0]
+        prefix = _VERSION_TAIL_RE.sub("", name).lower()
+    return sorted(
+        (n for n in os.listdir(folder)
+         if os.path.isdir(os.path.join(folder, n, FOR_APPROVAL))
+         and (prefix is None
+              or _VERSION_TAIL_RE.sub("", n).lower() == prefix)),
+        reverse=True)
 
 
 SPLINES = "nuke/roto/splines"

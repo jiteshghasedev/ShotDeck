@@ -75,6 +75,7 @@ def _fake_fx():
 
         def export(self, path):
             fx.exported.append((self.name, path))
+            open(path, "w").close()
     fx.io_modules = {n: Exporter(n) for n in
                      ("Nuke 9+ Shapes", "Silhouette Shapes",
                       "Nuke 6.2+ Shapes")}
@@ -119,24 +120,39 @@ def test_a_roto_project_is_built_published_and_its_splines_exported():
         assert [s._path for s in sources] == [
             shot + "/elements/plates/bg/bg.[1001-1002].exr"]
 
-        # Rendered where Render Path says, then published.
-        frames = os.path.dirname(plates.write_path(adapter.context.get(),
-                                                   work))
-        assert frames == shot + "/nuke/roto/renders/{0}/for_approval/{0}" \
-            .format(name)
-        _touch(frames, name + ".1001.exr")
-        job = adapter.action_publish()
-        assert job["name"] == name
-        (queued, runner, tool), = started
-        assert tool == "ffmpeg" and "python3" in runner[0]
+        # mb and nmb rendered where Render Path says, each published as its
+        # own Version; the scene is published once, with the first.
+        renders = shot + "/nuke/roto/renders/" + name + "/for_approval/"
+        for p in ("mb", "nmb"):
+            frames = os.path.dirname(plates.write_path(
+                adapter.context.get(), work, "_" + p))
+            assert frames == renders + name + "_" + p
+            _touch(frames, "{0}_{1}.1001.exr".format(name, p))
+        real_pass = adapter.ask_pass
         roto = shot + "/elements/roto/" + name
-        assert queued["frames"] == "{0}/for_approval/{1}/{1}.%04d.exr" \
-            .format(roto, name)
+        try:
+            for p in ("mb", "nmb"):
+                adapter.ask_pass = lambda title, p=p: p
+                job = adapter.action_publish()
+                assert job["name"] == name + "_" + p
+                assert job["frames"] == "{0}/for_approval/{1}_{2}/{1}_{2}" \
+                    ".%04d.exr".format(roto, name, p)
+                assert "Publishing {0}_{1}".format(name, p) in fx.shown[-1]
+            assert "already" in fx.shown[-1]
+            assert adapter.action_publish() is None     # nmb again: refused
+            assert "Already published" in fx.shown[-1]
+            adapter.ask_pass = lambda title: None
+            assert adapter.action_publish() is None     # cancelled
+        finally:
+            adapter.ask_pass = real_pass
+        assert [j["name"] for j, _, _ in started] == [
+            name + "_mb", name + "_nmb"]
+        _, runner, tool = started[0]
+        assert tool == "ffmpeg" and "python3" in runner[0]
         assert os.path.isfile(roto + "/workfile/" + name +
                               ".sfx/project.sfx")
         assert os.path.isfile(shot + "/nuke/roto/publish/" + name +
                               ".sfx/project.sfx")
-        assert "Publishing " + name in fx.shown[-1]
 
         class _Widgets:
             class QInputDialog:
@@ -148,10 +164,16 @@ def test_a_roto_project_is_built_published_and_its_splines_exported():
             lambda: None
         try:
             adapter.export_splines()
+            splines = shot + "/nuke/roto/splines/" + name + ".nk"
+            assert fx.exported == [("Nuke 9+ Shapes", splines)]
+            assert os.path.isfile(splines) and "exported:" in fx.shown[-1]
+            # An exporter that writes nothing is reported, not a success.
+            fx.io_modules["Nuke 9+ Shapes"].export = lambda path: None
+            adapter.export_splines()
+            assert "exported nothing" in fx.shown[-1]
+            assert not os.path.exists(splines)
         finally:
             adapter._qt, adapter._main_window = real_qt, real_window
-        assert fx.exported == [("Nuke 9+ Shapes", shot +
-                                "/nuke/roto/splines/" + name + ".nk")]
     finally:
         version_publish.start, common.watch_publish = real_start, real_watch
         adapter._flow_started = False

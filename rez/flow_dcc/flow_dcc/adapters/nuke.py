@@ -45,6 +45,7 @@ def install():
     nuke.addOnScriptLoad(_on_load)
     nuke.addOnScriptSave(_on_save)
     nuke.addBeforeRender(_before_render)
+    nuke.addKnobChanged(_on_write_knob, nodeClass="Write")
     _after_startup(setup_empty_script)
     _after_startup(_resume_publishes)
     _after_startup(_watch_idle)
@@ -319,12 +320,7 @@ def setup_shot(quiet=False):
     write = nuke.nodes.Write(inputs=[read] if read else [])
     write["file"].setValue(path)
     write["file_type"].setValue("exr")
-    write.addKnob(nuke.Tab_Knob("flow", "Flow"))
-    follow = nuke.Boolean_Knob(FOLLOW, "Follow script version")
-    follow.setValue(True)
-    follow.setTooltip("Ticked: saving a new script version renders to the "
-                      "new version. Unticked: this Write keeps its path.")
-    write.addKnob(follow)
+    _add_flow_knobs(write)
     if "create_directories" in write.knobs():
         write["create_directories"].setValue(True)
     if read:
@@ -339,6 +335,64 @@ def save_scene(path):
 
 
 FOLLOW = "flow_follow_version"
+RENDER_VERSION = "flow_render_version"
+SCRIPT_VERSION = "script version"           # the dropdown's "follow" entry
+
+
+def _add_flow_knobs(write):
+    """The Flow tab: Follow script version, and a dropdown of this script's
+    render versions on disk, so an older one can be rendered again."""
+    nuke = _nuke()
+    knobs = write.knobs()
+    if FOLLOW not in knobs:
+        if "flow" not in knobs:
+            write.addKnob(nuke.Tab_Knob("flow", "Flow"))
+        follow = nuke.Boolean_Knob(FOLLOW, "Follow script version")
+        follow.setValue(True)
+        follow.setTooltip("Ticked: saving a new script version renders to "
+                          "the new version. Unticked: this Write keeps its "
+                          "path.")
+        write.addKnob(follow)
+    if RENDER_VERSION not in knobs:
+        pick = nuke.Enumeration_Knob(RENDER_VERSION, "Render version",
+                                     [SCRIPT_VERSION])
+        pick.setTooltip("Render into an older version's folder again. "
+                        "'script version' follows the saved script.")
+        write.addKnob(pick)
+
+
+def _on_write_knob():
+    """Fill the Render version dropdown when a Write's panel opens, and
+    re-point the Write when a version is picked."""
+    nuke = _nuke()
+    node, knob = nuke.thisNode(), nuke.thisKnob()
+    name = knob.name()
+    roots = plates.render_roots()
+    if name == "showPanel":
+        current = (node["file"].value() or "").replace("\\", "/")
+        if FOLLOW not in node.knobs() and not any(
+                current.startswith(r + "/") for r in roots):
+            return                              # not a Flow render Write
+        _add_flow_knobs(node)
+        pick = node[RENDER_VERSION]
+        chosen = pick.value()
+        items = [SCRIPT_VERSION] + plates.render_versions(
+            script=current_scene())
+        if chosen not in items:
+            items.append(chosen)
+        pick.setValues(items)
+        pick.setValue(chosen)
+    elif name == RENDER_VERSION or (name == FOLLOW and knob.value()
+                                    and RENDER_VERSION in node.knobs()):
+        if name == FOLLOW:
+            node[RENDER_VERSION].setValue(SCRIPT_VERSION)
+        version = node[RENDER_VERSION].value()
+        follow = version == SCRIPT_VERSION
+        node[FOLLOW].setValue(follow)
+        path = plates.write_path(
+            script=current_scene() if follow else version)
+        if path:
+            node["file"].setValue(path)
 
 
 def _retarget_writes(script):

@@ -128,7 +128,7 @@ def publish_scene(adapter):
     return result
 
 
-def publish_render(adapter):
+def publish_render(adapter, render_pass=""):
     """Publish the open scene's render: no questions asked (Nuke, Silhouette).
 
     The scene that rendered (its workfile/ copy) goes to the publish folder
@@ -136,6 +136,10 @@ def publish_render(adapter):
     Version, its upload and the mail happen in a background process, so the
     artist keeps working. A scene with no render is not published: a Version
     without frames has nothing to review.
+
+    render_pass ("mb", "nmb": Silhouette) publishes the <name>_<pass> render
+    as its own Version. The scene is published with the first pass; the
+    second only adds its frames and Version.
 
     The adapter supplies current_scene(), is_modified(), save_scene(),
     message(), publish_runner() and MOVIE_TOOL.
@@ -150,28 +154,33 @@ def publish_render(adapter):
         if adapter.is_modified():
             adapter.save_scene(scene)
         name = os.path.splitext(os.path.basename(scene))[0]
-        folder = os.path.dirname(plates.write_path(ctx, scene))
+        suffix = "_" + render_pass if render_pass else ""
+        render_name = name + suffix
+        folder = os.path.dirname(plates.write_path(ctx, scene, suffix))
         frames = plates.find_plate(folder)
         if not frames or frames["first"] is None:
             return adapter.message("{0} has no render yet. Render it to\n{1}"
-                                   "\nthen Publish.".format(name, folder))
+                                   "\nthen Publish.".format(render_name,
+                                                            folder))
         target = paths.publish_for(scene, ctx)
-        if os.path.exists(target):
+        published = os.path.exists(target)
+        if published and not render_pass:
             return adapter.message(
                 "{0} is already published:\n{1}\n\nVersion Up, render and "
                 "publish again.".format(name, target))
         workfile = plates.workfile_for(frames["path"], scene)
-        if workfile:
+        if workfile and not published:
             plates.copy_scene(scene, workfile)
         # Roto: the whole <name>/ folder goes to elements/roto/ as well.
         copied = plates.publish_copy(os.path.dirname(os.path.dirname(
-            folder)), ctx)
+            folder)), ctx, render_name if render_pass else None)
         if copied:
             frames = plates.find_plate(
-                copied + "/" + plates.FOR_APPROVAL + "/" + name)
-        result = publish.publish_file(workfile or scene, ctx)
-        job = version_publish.entry(name, frames["path"], frames["first"],
-                                    frames["last"], ctx)
+                copied + "/" + plates.FOR_APPROVAL + "/" + render_name)
+        result = None if published else \
+            publish.publish_file(workfile or scene, ctx)
+        job = version_publish.entry(render_name, frames["path"],
+                                    frames["first"], frames["last"], ctx)
         process = version_publish.start(job, adapter.publish_runner(),
                                         adapter.MOVIE_TOOL)
     except publish.PublishError as e:
@@ -183,7 +192,8 @@ def publish_render(adapter):
         "Publishing {0}.\n\nThe scene is published{1}. The movie is being "
         "made and uploaded to ShotGrid in the background: keep working. A "
         "mail goes to {2} when it is done.".format(
-            name, "" if result.registered else
+            render_name, " already" if result is None else
+            "" if result.registered else
             " on disk (not in ShotGrid: {0})".format(
                 result.registration_error), job["email"] or "you"))
     return job

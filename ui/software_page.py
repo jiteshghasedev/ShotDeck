@@ -113,6 +113,7 @@ class TaskMenu:
             "Open {0} with…".format(entity or task.get("content", "task")))
         header.setEnabled(False)
         menu.addSeparator()
+        self._add_filter_actions(menu, task, index.column())
 
         self._add_publish_actions(menu, task)
         self._add_latest_version_actions(menu, task)
@@ -126,6 +127,9 @@ class TaskMenu:
 
         self._add_launch_actions(menu, task)
         menu.exec(self.table.viewport().mapToGlobal(pos))
+
+    def _add_filter_actions(self, menu, task, column):
+        """Filters a table offers on its rows; none by default."""
 
     def _add_launch_actions(self, menu, task):
         """One entry per DCC in the rez tree, versions in a submenu.

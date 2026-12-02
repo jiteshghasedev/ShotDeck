@@ -37,6 +37,8 @@ MOVIE_TOOL = "ffmpeg"           # no Nuke here: the worker makes it in ffmpeg
 # Silhouette's shape exporters (fx.io_modules), and the file each writes.
 SPLINE_FORMATS = [("Nuke 9+ Shapes", ".nk"), ("Silhouette Shapes", ".fxs"),
                   ("Nuke 6.2+ Shapes", ".nk")]
+# Roto renders twice: with and without motion blur (lead feedback).
+RENDER_PASSES = ["mb", "nmb"]
 
 
 def _fx():
@@ -236,18 +238,33 @@ def load_plate(quiet=False):
     return added
 
 
+def ask_pass(title):
+    """mb or nmb, from a dropdown; None when cancelled."""
+    _, QtWidgets = _qt()
+    choice, ok = QtWidgets.QInputDialog.getItem(
+        _main_window(), "Flow: " + title,
+        "Render (mb: motion blur, nmb: no motion blur):", RENDER_PASSES, 0,
+        False)
+    return choice if ok else None
+
+
 def show_render_path():
-    """Where this project's renders go, copied to the clipboard."""
+    """Where this project's mb or nmb render goes, copied to the
+    clipboard."""
     scene = current_scene()
     if not scene:
         return message("Save the project from Flow first.")
-    folder = os.path.dirname(plates.write_path(context.get(), scene))
-    name = os.path.splitext(os.path.basename(scene))[0]
+    render_pass = ask_pass("Render Path")
+    if not render_pass:
+        return None
+    path = plates.write_path(context.get(), scene, "_" + render_pass)
+    folder = os.path.dirname(path)
     _, QtWidgets = _qt()
     QtWidgets.QApplication.clipboard().setText(folder)
     return message("Render into this folder (copied to the clipboard):\n{0}"
-                   "\n\nas {1}.####.exr, then {2} > Publish...".format(
-                       folder, name, MENU_NAME))
+                   "\n\nas {1}, then {2} > Publish...".format(
+                       folder, os.path.basename(path).replace("%04d", "####"),
+                       MENU_NAME))
 
 
 # -- splines (lead feedback 11.5) ------------------------------------------
@@ -281,8 +298,22 @@ def export_splines():
     folder = os.path.dirname(path)
     if not os.path.isdir(folder):
         os.makedirs(folder)
+    if os.path.exists(path):
+        os.remove(path)                 # so a stale file never looks new
+    before = set(os.listdir(folder))
     exporter.export(path)
-    return message("Splines exported:\n{0}".format(path))
+    if os.path.isfile(path):
+        return message("Splines exported:\n{0}".format(path))
+    # The exporter wrote nothing where asked: say what it did write, if any.
+    written = sorted(set(os.listdir(folder)) - before)
+    log.warning("%s wrote %s, not %s", label, written, path)
+    if written:
+        return message("Silhouette wrote the splines as\n{0}\n\nnot\n{1}"
+                       .format("\n".join(folder + "/" + w for w in written),
+                               path))
+    return message("{0} exported nothing to\n{1}\n\nOpen the Roto node in "
+                   "a session, select its shapes in the Object List, and "
+                   "Export Splines again.".format(label, path))
 
 
 # -- publish (adapters/common.publish_render) --------------------------------
@@ -293,7 +324,11 @@ def publish_runner():
 
 
 def action_publish():
-    return common.publish_render(sys.modules[__name__])
+    """Publish the mb or nmb render as its own Version (one at a time)."""
+    render_pass = ask_pass("Publish")
+    if not render_pass:
+        return None
+    return common.publish_render(sys.modules[__name__], render_pass)
 
 
 def retry_pending_publishes(quiet=False):

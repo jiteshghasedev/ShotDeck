@@ -2210,3 +2210,31 @@ def test_home_filter_box_narrows_by_task_shot_and_project():
     assert home.stack.currentWidget() is home.filtered_empty
     home.clear_filters()
     assert len(home._rows) == 3
+
+
+def test_home_filters_by_task_name_from_the_task_column():
+    home = _home_with([dict(fakes.TASK, id=1, content="roto"),
+                       dict(fakes.TASK, id=2, content="Comp"),
+                       dict(fakes.TASK, id=3, content="Roto"),
+                       dict(fakes.TASK, id=4, content="paint")])
+    assert home.task_names() == {"roto": ("roto", 2), "comp": ("Comp", 1),
+                                 "paint": ("paint", 1)}
+    home.set_task_name("Roto")
+    assert sorted(t["id"] for t in home._rows) == [1, 3]
+    assert home.table.horizontalHeaderItem(0).text() == "Task: roto"
+    assert len(home.task_names()) == 3, "every name stays pickable"
+
+    from PySide6.QtWidgets import QMenu
+    menu = QMenu()
+    home._add_filter_actions(menu, home._rows[0], 1)
+    assert not menu.actions(), "only the Task column filters"
+    home._add_filter_actions(menu, dict(fakes.TASK, content="Comp"), 0)
+    labels = [a.text() for a in menu.actions()]
+    assert labels[:3] == ["Show only “Comp” tasks", "Show all tasks",
+                          "Filter by task name"]
+    menu.actions()[0].trigger()
+    assert [t["id"] for t in home._rows] == [2]
+
+    home.clear_filters()
+    assert len(home._rows) == 4
+    assert home.table.horizontalHeaderItem(0).text() == "Task"

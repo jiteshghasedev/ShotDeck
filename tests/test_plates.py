@@ -86,6 +86,22 @@ def test_the_write_path_follows_the_script_name():
     assert plates.write_path(Ctx()) is None
 
 
+def test_render_versions_lists_this_scripts_render_folders_newest_first():
+    shot = tempfile.mkdtemp().replace("\\", "/")
+
+    class Ctx:
+        entity_root = shot
+    for name in ("AD1030_jitesh_comp_v0001", "AD1030_jitesh_comp_v0003",
+                 "AD1030_ravi_comp_v0002"):
+        os.makedirs(f"{shot}/nuke/renders/{name}/for_approval")
+    os.makedirs(f"{shot}/nuke/renders/AD1030_jitesh_comp_v0002/workfile")
+    assert plates.render_versions(Ctx(), "/w/AD1030_jitesh_comp_v0004.nk") \
+        == ["AD1030_jitesh_comp_v0003", "AD1030_jitesh_comp_v0001"]
+    assert len(plates.render_versions(Ctx())) == 3
+    Ctx.entity_root = shot + "/missing"
+    assert plates.render_versions(Ctx()) == []
+
+
 # -- the Nuke side, against a stand-in nuke module --------------------------
 
 class _Knob:
@@ -140,6 +156,9 @@ class _NamedKnob(_Knob):
     def setTooltip(self, text):
         pass
 
+    def setValues(self, items):
+        self.items = list(items)
+
 
 class _Format:
     def __init__(self, width, height, aspect, name):
@@ -176,6 +195,13 @@ def _fake_nuke(made):
     nuke.nodes = types.SimpleNamespace(Read=maker("Read"), Write=maker("Write"))
     nuke.message = lambda text: None
     nuke.Tab_Knob = nuke.Boolean_Knob = _NamedKnob
+
+    def enumeration(name, label, items):
+        knob = _NamedKnob(name)
+        knob.setValues(items)
+        knob.setValue(items[0])                 # Nuke starts on the first
+        return knob
+    nuke.Enumeration_Knob = enumeration
     nuke.formats = lambda: [_Format(1920, 1080, 1.0, "HD_1080")]
     nuke.added_formats = []
     nuke.addFormat = nuke.added_formats.append
@@ -310,6 +336,63 @@ def test_a_render_copies_its_script_into_workfile():
         "AD1030_jitesh_comp_v0002.nk"
     assert copied == [target] and os.path.isfile(target)
     assert adapter.snapshot_workfiles("") == []
+
+
+def test_a_write_can_render_into_an_older_version_again():
+    from flow_dcc.adapters import nuke as adapter
+    shot = tempfile.mkdtemp().replace("\\", "/")
+    renders = shot + "/nuke/renders/"
+    for v in (1, 2):
+        os.makedirs(f"{renders}sh_comp_v000{v}/for_approval")
+    script = shot + "/nuke/comp/scene/sh_comp_v0003.nk"
+    made = []
+    fake, root = _fake_nuke(made)
+    write = _Node(file=renders + "x/x.%04d.exr")
+
+    class Knob:
+        def __init__(self, name, value=None):
+            self._name, self._value = name, value
+
+        def name(self):
+            return self._name
+
+        def value(self):
+            return self._value
+
+    fake.thisNode = lambda: write
+    old_env = os.environ.get("FLOW_ENTITY_ROOT")
+    os.environ["FLOW_ENTITY_ROOT"] = shot
+    real_scene, adapter.current_scene = adapter.current_scene, lambda: script
+    sys.modules["nuke"] = fake
+
+    def change(name, value=None):
+        fake.thisKnob = lambda: Knob(name, value)
+        adapter._on_write_knob()
+    try:
+        change("showPanel")                     # old Write gets the Flow tab
+        pick = write[adapter.RENDER_VERSION]
+        assert pick.items == ["script version", "sh_comp_v0002",
+                              "sh_comp_v0001"]
+        pick.setValue("sh_comp_v0001")
+        change(adapter.RENDER_VERSION, "sh_comp_v0001")
+        assert write[adapter.FOLLOW].value() is False
+        assert write["file"].value() == renders + \
+            "sh_comp_v0001/for_approval/sh_comp_v0001/sh_comp_v0001.%04d.exr"
+        write[adapter.FOLLOW].setValue(True)
+        change(adapter.FOLLOW, True)            # ticking Follow goes back
+        assert pick.value() == "script version"
+        assert "/sh_comp_v0003/for_approval/" in write["file"].value()
+        other = _Node(file="/elsewhere/out.%04d.exr")
+        fake.thisNode = lambda: other
+        change("showPanel")
+        assert adapter.RENDER_VERSION not in other.knobs()
+    finally:
+        del sys.modules["nuke"]
+        adapter.current_scene = real_scene
+        if old_env is None:
+            del os.environ["FLOW_ENTITY_ROOT"]
+        else:
+            os.environ["FLOW_ENTITY_ROOT"] = old_env
 
 
 def test_annotation_files_go_to_the_projects_reference_folder():
