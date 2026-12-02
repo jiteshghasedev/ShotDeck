@@ -8,6 +8,7 @@ import re
 import applog
 import config
 import notes_service
+import pathmap
 
 log = applog.get()
 
@@ -51,8 +52,35 @@ def _media_fields(info):
     if getattr(info, "path", None):
         key = ("sg_path_to_movie" if getattr(info, "kind", "") == "movie"
                else "sg_path_to_frames")
-        data[key] = info.path
+        data[key] = pathmap.to_linux(info.path)
     return data
+
+
+PATH_FIELDS = ("sg_path_to_movie", "sg_path_to_frames")
+
+
+def _local_row(row):
+    """A row's file paths as this machine names them (J:/ on Windows)."""
+    if not row:
+        return row
+    for key, value in row.items():
+        if key in PATH_FIELDS and isinstance(value, str):
+            row[key] = pathmap.local(value)
+        elif isinstance(value, dict) and \
+                isinstance(value.get("local_path"), str):
+            value["local_path"] = pathmap.local(value["local_path"])
+    return row
+
+
+def local_paths(conn):
+    """conn, its find() and find_one() returning local paths. ShotGrid
+    keeps the Linux form; every reader gets this machine's."""
+    if not pathmap.pairs():
+        return conn                     # no mapping configured
+    find, find_one = conn.find, conn.find_one
+    conn.find = lambda *a, **kw: [_local_row(r) for r in find(*a, **kw)]
+    conn.find_one = lambda *a, **kw: _local_row(find_one(*a, **kw))
+    return conn
 
 
 class UpdateConflict(Exception):
@@ -115,11 +143,11 @@ class SGClient:
 
         conn = getattr(local, "conn", None)
         if conn is None:
-            conn = local.conn = shotgun_api3.Shotgun(
+            conn = local.conn = local_paths(shotgun_api3.Shotgun(
                 config.SG_SITE,
                 script_name=config.SG_SCRIPT_NAME,
                 api_key=config.SG_SCRIPT_KEY,
-            )
+            ))
             log.debug("opened a ShotGrid connection for thread %s",
                       threading.current_thread().name)
         return conn
@@ -976,7 +1004,9 @@ class SGClient:
                                                "id": task["id"]},
             config.PUBLISHED_FILE_VERSION_FIELD: {"type": "Version",
                                                   "id": version["id"]},
-            config.PUBLISHED_FILE_PATH_FIELD: {"local_path": path},
+            # ShotGrid keeps the Linux form, whichever OS published.
+            config.PUBLISHED_FILE_PATH_FIELD: {
+                "local_path": pathmap.to_linux(path)},
         }
         if entity:
             data[config.PUBLISHED_FILE_ENTITY_FIELD] = {
@@ -1014,6 +1044,7 @@ class SGClient:
     def _record_work_path(self, version, path):
         """Put the work file path somewhere visible on the Version itself."""
         field = config.VERSION_WORKFILE_FIELD
+        path = pathmap.to_linux(path)
         if field:
             self.sg.update("Version", version["id"], {field: path})
             return

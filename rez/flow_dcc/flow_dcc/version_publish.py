@@ -22,7 +22,7 @@ import subprocess
 import sys
 import uuid
 
-from . import context, paths
+from . import context, pathmap, paths
 
 QUEUE_DIR = os.environ.get(
     "FLOW_PENDING_VERSIONS", os.path.expanduser("~/.flow/pending_versions"))
@@ -144,8 +144,9 @@ def _create_version(sg, job):
         "code": job["name"],
         "sg_task": job["task"],
         "sg_status_list": STATUS,
-        "sg_path_to_frames": job["frames"],
-        "sg_path_to_movie": job["movie"],
+        # ShotGrid keeps the Linux form, whichever OS published.
+        "sg_path_to_frames": pathmap.to_linux(job["frames"]),
+        "sg_path_to_movie": pathmap.to_linux(job["movie"]),
         "sg_first_frame": job["first"],
         "sg_last_frame": job["last"],
         "frame_range": "{0}-{1}".format(job["first"], job["last"]),
@@ -201,8 +202,8 @@ def send_mail(to, subject, html):
     """The pipeline's mailer, as Flow's status mails use it."""
     if not to:
         return
-    root = os.environ.get("FLOW_PIPELINE_ROOT",
-                          "/software/pipeline/vfx-ingest-pipeline")
+    root = pathmap.local(os.environ.get(
+        "FLOW_PIPELINE_ROOT", "/software/pipeline/vfx-ingest-pipeline"))
     if root not in sys.path:
         sys.path.append(root)
     from services.mailer import send_email

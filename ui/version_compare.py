@@ -21,6 +21,8 @@ import tempfile
 import time
 import urllib.error
 
+import pathmap
+
 from PySide6.QtCore import Qt, QUrl, Signal, QPointF
 from PySide6.QtGui import QPixmap, QImage, QPainter, QColor, QPen
 from PySide6.QtWidgets import (
@@ -60,7 +62,8 @@ def local_media(version):
 
 _FRAME_RE = re.compile(r"^(?P<head>.*?)(?:%0?\d*d|#+|@+)(?P<tail>.*)$")
 # Not on workstations' PATH; ingest's static build is.
-FFMPEG = os.environ.get("FLOW_FFMPEG", "/software/pipeline/bin/ffmpeg")
+FFMPEG = os.environ.get("FLOW_FFMPEG") or pathmap.local(
+    "/software/pipeline/bin/ffmpeg") + (".exe" if os.name == "nt" else "")
 # Stills Qt reads without a plugin; anything else goes through ffmpeg.
 QT_STILLS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
 

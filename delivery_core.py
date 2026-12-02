@@ -52,6 +52,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import pathmap
+
 FRAME_RE = re.compile(r"^(.+?)[._](\d+)\.(\w+)$")   # name<digits>.ext
 TOKEN_RE = re.compile(r"<(\w+)>")
 ZONE_ID = "Zone.Identifier"
@@ -123,6 +125,7 @@ _CONFIG_SEARCH = [
     # 3. studio canonical default — always the final fallback
     "/software/pipeline/vfx-ingest-pipeline/config/default_package_config.yaml",
 ]
+_CONFIG_SEARCH = [pathmap.local(p) for p in _CONFIG_SEARCH]   # J:, S: on Windows
 
 
 def find_config(project: str = "", extra_dirs: list | None = None,

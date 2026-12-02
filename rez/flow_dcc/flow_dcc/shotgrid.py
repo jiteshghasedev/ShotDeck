@@ -18,7 +18,7 @@ must never look like a failed publish, because the scene is already written.
 import os
 import sys
 
-from . import context
+from . import context, pathmap
 
 # The API key reaches the DCC because launcher.py builds the environment from
 # os.environ, which already carries it. It is not exported by context.py and
@@ -141,7 +141,7 @@ def register(path, ctx=None, description="", sg=None):
         "project": {"type": "Project", "id": ctx.project_id},
         "code": os.path.basename(path),
         "task": {"type": "Task", "id": ctx.task_id},
-        "path": {"local_path": path},
+        "path": {"local_path": pathmap.to_linux(path)},     # Linux form
     }
     if ctx.entity_type and ctx.entity_id:
         data["entity"] = {"type": ctx.entity_type, "id": ctx.entity_id}

@@ -13,14 +13,15 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from flow_dcc import shotgrid, version_publish  # noqa: E402
+from flow_dcc import pathmap, shotgrid, version_publish  # noqa: E402
 
 # Nuke's mov writer. h264 keeps the upload small; a Nuke without it falls
 # back to the writer's default codec rather than failing the publish.
 CODECS = ("h264", "avc1")
 
 
-FFMPEG = os.environ.get("FLOW_FFMPEG", "/software/pipeline/bin/ffmpeg")
+FFMPEG = os.environ.get("FLOW_FFMPEG") or pathmap.local(
+    "/software/pipeline/bin/ffmpeg") + (".exe" if os.name == "nt" else "")
 
 
 def ffmpeg_movie(job):

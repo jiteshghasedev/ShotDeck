@@ -20,6 +20,9 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# The suite is written against Linux paths (/jobs/...), so a Windows box runs
+# it without the J:/S: mapping. test_pathmap turns the mapping on itself.
+os.environ.setdefault("FLOW_PATH_MAP", "")
 os.environ.setdefault("SG_SCRIPT_KEY", "test-key-not-real")
 os.environ.setdefault("FLOW_LOG_DIR",
                       os.path.join(HERE, "_logs"))
@@ -41,6 +44,7 @@ MODULES = [
     "test_media_inspector",
     "test_media_cache",
     "test_path_validator",
+    "test_pathmap",
     "test_version_query",
     "test_preflight",
     "test_publish_service",

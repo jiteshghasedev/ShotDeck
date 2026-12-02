@@ -11,5 +11,10 @@ try:
     import flow_dcc
     print("Flow: flow_dcc %s available (%s)"
           % (flow_dcc.__version__, flow_dcc.__file__))
+    # Every Read and Write path, as this machine names it: a script saved on
+    # Windows (J:/...) renders on Linux (/jobs/...) and the other way round.
+    import nuke
+    from flow_dcc import pathmap
+    nuke.addFilenameFilter(pathmap.local)
 except Exception:
     traceback.print_exc()

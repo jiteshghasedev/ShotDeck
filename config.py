@@ -1,5 +1,7 @@
 import os
 import shlex
+
+import pathmap
 import shutil
 import subprocess
 import sys
@@ -66,6 +68,10 @@ ENTITY_PATH_TEMPLATES = {
     "Shot": "/jobs/{project}/sequences/{sequence}/shots/{shot}",
     "Asset": "/jobs/{project}/assets/{asset_type}/{asset}",
 }
+# Every studio root below is written the Linux way; pathmap.local() gives
+# this machine's name for it (J:/... and S:/... on Windows).
+ENTITY_PATH_TEMPLATES = {k: pathmap.local(v)
+                         for k, v in ENTITY_PATH_TEMPLATES.items()}
 
 # Shortcuts listed under "Open folder". {step} is the pipeline step lowercased.
 # Missing ones are greyed out rather than hidden, so it's obvious when a shot
@@ -238,8 +244,8 @@ TASK_EDITABLE_FIELDS.append(TASK_LEAD_FIELD)
 # Setting a task to this status in Flow asks the artist for a note and mails
 # the task's leads (status_mail.py), through the pipeline's mailer.
 REVIEW_MAIL_STATUS = os.environ.get("FLOW_REVIEW_MAIL_STATUS", "prw")
-PIPELINE_ROOT = os.environ.get("PIPELINE_ROOT",
-                               "/software/pipeline/vfx-ingest-pipeline")
+PIPELINE_ROOT = pathmap.local(os.environ.get(
+    "PIPELINE_ROOT", "/software/pipeline/vfx-ingest-pipeline"))
 #
 # Anyone can switch the home page between their own tasks and every
 # artist's. Logins listed in FLOW_PRODUCTION_USERS=rahul,priya open on
@@ -394,7 +400,7 @@ APPROVED_MEDIA_ROOTS = [
 
 # The root every project lives under, used to tell "another show" apart from
 # "not a show at all". Taken from the shared prefix of ENTITY_PATH_TEMPLATES.
-JOBS_ROOT = os.environ.get("FLOW_JOBS_ROOT", "/jobs")
+JOBS_ROOT = pathmap.local(os.environ.get("FLOW_JOBS_ROOT", "/jobs"))
 
 # Directories that are always the wrong place to publish from, matched on any
 # path component. Local scratch that no render node can see.
@@ -518,21 +524,20 @@ _borrow_rez_from_login_shell()
 
 # Released DCC packages, one folder per package and per version inside it.
 # The right-click menu on a task is built from this tree.
-DCC_PACKAGES_ROOT = os.environ.get(
-    "FLOW_DCC_ROOT", "/software/packages/dcc")
+DCC_PACKAGES_ROOT = pathmap.local(os.environ.get(
+    "FLOW_DCC_ROOT", "/software/packages/dcc"))
 
 # Fallback for checking whether a package exists, used only when
 # REZ_PACKAGES_PATH is not already in the environment. Mirrors the search
 # path in /software/pipeline/init_source/configs/rezconfig.py.
-REZ_PACKAGE_PATHS = [
+REZ_PACKAGE_PATHS = [pathmap.local(p) for p in (
     "/software/packages/plugins",
     "/software/packages/tools",
     "/software/packages/dcc",
     "/software/packages/libs",
     "/software/packages/external",
     "/software/packages/dev",
-    os.path.expanduser("~/packages"),
-]
+)] + [os.path.expanduser("~/packages")]
 
 # Executable to run inside `rez env <package>`, when it is not just the package
 # name. Add an entry here whenever a package's alias differs from its name.
@@ -600,8 +605,8 @@ DELIVERY_APPROVED_STATUSES = [
 ]
 # Same outbox the event daemon's sg_shot_delivery plugin writes to, so a shot
 # delivered from Flow and one delivered by status change land side by side.
-DELIVERY_OUTBOX = os.environ.get("FLOW_DELIVERY_OUTBOX",
-                                 "/jobs/DataIO/Outbox/client")
+DELIVERY_OUTBOX = pathmap.local(os.environ.get(
+    "FLOW_DELIVERY_OUTBOX", "/jobs/DataIO/Outbox/client"))
 # Shot status written after a clean delivery. Deliberately not "dlvr": that
 # status triggers the daemon plugin, which would deliver the shot a second time.
 # "" leaves the status alone.
