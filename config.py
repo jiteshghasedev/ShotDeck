@@ -113,7 +113,7 @@ SPLASH_MS = max(0, int(os.environ.get("FLOW_SPLASH_MS", "6000")))
 
 SOFTWARE_FIELDS = [
     "code", "sg_status_list", "image",
-    "linux_path", "linux_args", "version",
+    "linux_path", "linux_args", "windows_path", "windows_args", "version",
     "projects", "engine",
     "sg_external_ui", "sg_file_ext", "sg_rez_packages",
 ]
@@ -152,6 +152,13 @@ VERSION_WEB_MEDIA_FIELDS = [
 ]
 # The only Version field the web page may write: the review status.
 VERSION_EDITABLE_FIELDS = ["sg_status_list"]
+
+# Software fields holding this OS's executable and its arguments: Windows
+# machines launch windows_path (e.g. C:/Program Files/Nuke16.0v7/Nuke16.0.exe),
+# Linux machines linux_path.
+SOFTWARE_PATH_FIELD, SOFTWARE_ARGS_FIELD = (
+    ("windows_path", "windows_args") if os.name == "nt"
+    else ("linux_path", "linux_args"))
 
 # Field on Software holding the rez request, e.g. "maya-2024 keentools-6.2".
 SOFTWARE_REZ_FIELD = "sg_rez_packages"

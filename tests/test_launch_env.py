@@ -3,6 +3,7 @@
 import importlib.machinery
 import os
 import shutil
+import sys
 import tempfile
 
 import config
@@ -246,6 +247,24 @@ def test_without_rez_a_package_alias_is_followed():
     assert os.path.normpath(found_pureref) == \
         os.path.join(pureref, "PureRef-2.1.2_x64.Appimage")
     assert os.path.normpath(found_3de) == os.path.join(tde, "bin", "3DE4")
+
+
+def test_this_os_path_is_launched_directly_when_rez_is_missing():
+    # windows_path on Windows, linux_path elsewhere; the other OS's is ignored.
+    other = ({"linux_path", "windows_path"} - {config.SOFTWARE_PATH_FIELD}).pop()
+    sw = {"code": "NukeX", "sg_rez_packages": "nuke-16",
+          config.SOFTWARE_PATH_FIELD: sys.executable,
+          config.SOFTWARE_ARGS_FIELD: '--nukex "C:\\x y\\a.nk"',
+          other: "/elsewhere/nuke"}
+    saved, config.REZ_EXECUTABLE = config.REZ_EXECUTABLE, "no-such-rez"
+    try:
+        rez_pkgs = launcher._rez_packages(sw)
+        cmd = launcher._build_command(sw, rez_pkgs)
+    finally:
+        config.REZ_EXECUTABLE = saved
+    assert rez_pkgs == []
+    assert cmd == [sys.executable, "--nukex", "C:\\x y\\a.nk"]
+    launcher._preflight(cmd, sw)
 
 
 def teardown_module():

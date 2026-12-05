@@ -448,7 +448,7 @@ class SGClient:
                 continue
             # Launchable means either a real path, or a rez request that
             # supplies the command itself.
-            if sw.get("linux_path") or sw.get(config.SOFTWARE_REZ_FIELD):
+            if sw.get(config.SOFTWARE_PATH_FIELD) or                     sw.get(config.SOFTWARE_REZ_FIELD):
                 out.append(sw)
         return out
 

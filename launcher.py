@@ -124,8 +124,8 @@ def launch_package(project, package, version=None, task=None,
         "code": package,
         "version": version or "",
         config.SOFTWARE_REZ_FIELD: rez_request,
-        "linux_path": exe,
-        "linux_args": "",
+        config.SOFTWARE_PATH_FIELD: exe,
+        config.SOFTWARE_ARGS_FIELD: "",
     }
     return launch(project, software, login=login, email=email, task=task,
                   artist=artist)
@@ -179,19 +179,20 @@ def _build_command(software, rez_pkgs=None):
     """Resolve the Software entity into an argv list.
 
     With rez packages set, the app runs as `rez env <pkgs> -- <cmd> <args>`.
-    `linux_path` may then be a bare command name (`maya`) rather than an
-    absolute path, since the rez packages put it on PATH; without rez packages
-    it must be a real path, because nothing else resolves it.
+    The path (linux_path, or windows_path on Windows) may then be a bare
+    command name (`maya`) rather than an absolute path, since the rez packages
+    put it on PATH; without rez packages it must be a real path, because
+    nothing else resolves it.
     """
     if rez_pkgs is None:
         rez_pkgs = _rez_packages(software)
-    exe = (software.get("linux_path") or "").strip()
-    args = shlex.split(software.get("linux_args") or "")
+    exe, args = _exe_and_args(software)
 
     if not exe:
         if not rez_pkgs:
             raise LaunchError(
-                f"Software '{software['code']}' has neither linux_path nor "
+                f"Software '{software['code']}' has neither "
+                f"{config.SOFTWARE_PATH_FIELD} nor "
                 f"{config.SOFTWARE_REZ_FIELD} set — nothing to launch")
         # No explicit command: rely on the package's own alias, named after
         # the Software code (rez env keentools -- keentools).
@@ -200,6 +201,16 @@ def _build_command(software, rez_pkgs=None):
     if rez_pkgs:
         return [config.REZ_EXECUTABLE, "env"] + rez_pkgs + ["--", exe] + args
     return [exe] + args
+
+
+def _exe_and_args(software):
+    """(path, [args]) from this OS's Software fields."""
+    exe = (software.get(config.SOFTWARE_PATH_FIELD) or "").strip().strip('"')
+    args = software.get(config.SOFTWARE_ARGS_FIELD) or ""
+    if os.name == "nt":
+        # POSIX splitting would eat the backslashes in C:\... arguments.
+        return exe, [a.strip('"') for a in shlex.split(args, posix=False)]
+    return exe, shlex.split(args)
 
 
 # (package, what is lost when it has not been released yet)
@@ -220,6 +231,13 @@ def _rez_packages(software):
     """
     pkgs = (software.get(config.SOFTWARE_REZ_FIELD) or "").split()
     if not pkgs:
+        return []
+    exe = _exe_and_args(software)[0]
+    if os.path.isabs(exe) and shutil.which(config.REZ_EXECUTABLE) is None:
+        # A Windows box without rez yet: the full path runs on its own and
+        # the Flow menu comes from the source tree (_tools_paths).
+        log.warning("rez is not on PATH — starting %s directly, without %s",
+                    exe, " ".join(pkgs))
         return []
 
     for name, cost in _INJECTED_PACKAGES:
@@ -415,12 +433,13 @@ def _keep_tools_paths_through_rez(cmd, env, tools):
 def _preflight(cmd, software):
     """Fail with something readable instead of a silent non-start."""
     exe = cmd[0]
-    if os.path.sep in exe:
+    field = config.SOFTWARE_PATH_FIELD
+    if os.path.dirname(exe):            # a path, either slash on Windows
         if not os.path.isfile(exe):
             raise LaunchError(
-                f"linux_path does not exist on this machine:\n{exe}")
+                f"{field} does not exist on this machine:\n{exe}")
         if not os.access(exe, os.X_OK):
-            raise LaunchError(f"linux_path is not executable:\n{exe}")
+            raise LaunchError(f"{field} is not executable:\n{exe}")
         return
 
     if shutil.which(exe) is None:
@@ -469,6 +488,6 @@ def _external_ui_command(software):
     return [
         sys.executable, "-m", "sgdesk_dcc.external.app",
         "--name", name, "--ext", ext,
-        "--exe", software["linux_path"],
-        "--args", software.get("linux_args") or "",
+        "--exe", software.get(config.SOFTWARE_PATH_FIELD) or "",
+        "--args", software.get(config.SOFTWARE_ARGS_FIELD) or "",
     ]
