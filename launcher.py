@@ -115,7 +115,8 @@ def launch_package(project, package, version=None, task=None,
     rez_request = " ".join(
         [rez_scan.request(package, version)] + list(extra_packages))
     if shutil.which(config.REZ_EXECUTABLE) is None:
-        direct = installed_binary(package, version, exe)
+        direct = (windows_binary(package, version) if os.name == "nt"
+                  else installed_binary(package, version, exe))
         if direct:
             log.warning("rez is not on PATH — starting %s directly, without "
                         "the package's rez environment", direct)
@@ -164,6 +165,21 @@ def installed_binary(package, version, command):
                 if os.path.isfile(path) and os.access(path, os.X_OK):
                     return path
     return ""
+
+
+def windows_binary(package, version):
+    """The locally installed exe for a package, from config.DCC_WINDOWS_PATHS."""
+    pattern = config.DCC_WINDOWS_PATHS.get(package)
+    if not pattern:
+        raise LaunchError(
+            f"No Windows install path for {package}: add it to "
+            "DCC_WINDOWS_PATHS in config.py")
+    found = sorted(glob.glob(pattern.format(version=version or "*")),
+                   reverse=True)
+    if not found:
+        raise LaunchError(f"{package} {version or ''} is not installed on "
+                          f"this machine (looked for {pattern})")
+    return found[0]
 
 
 def _package_aliases(package_py):

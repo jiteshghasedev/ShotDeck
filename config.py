@@ -557,6 +557,14 @@ DCC_COMMANDS = {
     "silhouette": "silhouette",     # the rez package's tool; there is no sfx
 }
 
+# Windows boxes have no rez: a package picked from the menu runs the copy
+# installed here. {version} is the package version (16.0v7); a glob, newest
+# match wins. A package missing here cannot be started from the menu on Windows.
+DCC_WINDOWS_PATHS = {
+    "nuke": "C:/Program Files/Nuke{version}/Nuke[0-9]*.exe",
+    "maya": "C:/Program Files/Autodesk/Maya{version}/bin/maya.exe",
+}
+
 # Pretty names for the menu. Anything absent is title-cased.
 DCC_LABELS = {
     "3de": "3DEqualizer",

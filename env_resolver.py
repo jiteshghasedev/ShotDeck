@@ -1,3 +1,4 @@
+import getpass
 import os
 
 import yaml
@@ -31,7 +32,8 @@ def build_env(project, software, extra=None):
         for k, v in (section or {}).items():
             v = str(v)
             if expand:
-                v = v.format(**tokens, **env)
+                # {USER} in the YAML: Windows has USERNAME, not USER.
+                v = v.format_map({"USER": getpass.getuser(), **env, **tokens})
             if k.endswith("+"):  # PATH+: prepend style
                 k = k[:-1]
                 env[k] = v + os.pathsep + env.get(k, "")

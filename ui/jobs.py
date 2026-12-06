@@ -7,6 +7,8 @@ with it -- the callbacks then never fire and the UI waits forever. `run()`
 keeps the worker in a set until it finishes.
 """
 
+import time
+
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 import applog
@@ -26,8 +28,14 @@ class Worker(QRunnable):
         self.signals = WorkerSignals()
 
     def run(self):
+        start = time.monotonic()
         try:
-            self.signals.result.emit(self.fn(*self.args, **self.kwargs))
+            result = self.fn(*self.args, **self.kwargs)
+            took = time.monotonic() - start
+            if took > 1:                # slow calls show in the session log
+                log.info("%s took %.1fs",
+                         getattr(self.fn, "__qualname__", self.fn), took)
+            self.signals.result.emit(result)
         except Exception as e:
             # Callers only get str(e); keep the traceback for `main.py -v`.
             log.debug("%s failed", getattr(self.fn, "__qualname__", self.fn),

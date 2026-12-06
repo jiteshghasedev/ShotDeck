@@ -267,5 +267,37 @@ def test_this_os_path_is_launched_directly_when_rez_is_missing():
     launcher._preflight(cmd, sw)
 
 
+def test_windows_finds_the_installed_exe_for_a_menu_package():
+    nuke = os.path.join(TMP, "Nuke16.0v7")
+    os.makedirs(nuke)
+    for name in ("Nuke16.0.exe", "python.exe"):
+        open(os.path.join(nuke, name), "w").close()
+    saved = config.DCC_WINDOWS_PATHS
+    config.DCC_WINDOWS_PATHS = {
+        "nuke": TMP.replace("\\", "/") + "/Nuke{version}/Nuke[0-9]*.exe"}
+    try:
+        found = launcher.windows_binary("nuke", "16.0v7")
+        for package, version in (("nuke", "15.1v1"), ("houdini", "20")):
+            try:
+                launcher.windows_binary(package, version)
+                raise AssertionError(f"{package} {version} should not launch")
+            except launcher.LaunchError:
+                pass
+    finally:
+        config.DCC_WINDOWS_PATHS = saved
+    assert os.path.normpath(found) == os.path.join(nuke, "Nuke16.0.exe")
+
+
+def test_user_in_the_yaml_works_where_only_username_is_set():
+    saved = os.environ.pop("USER", None)
+    try:
+        env = build_env({"id": 1, "name": "UAT6", "tank_name": "uat6"},
+                        {"code": "nuke"})
+    finally:
+        if saved is not None:
+            os.environ["USER"] = saved
+    assert env["NUKE_DISK_CACHE"].endswith("_" + __import__("getpass").getuser())
+
+
 def teardown_module():
     shutil.rmtree(TMP, ignore_errors=True)
