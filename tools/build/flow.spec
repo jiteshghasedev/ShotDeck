@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Flow. Build on Rocky 9 -- see build_rocky9.sh.
+"""PyInstaller spec for Flow. Build on Rocky 9 (build_rocky9.sh) or Windows (build_windows.sh).
 
     pyinstaller tools/build/flow.spec        # run from the app root
 
@@ -85,5 +85,6 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="Flow",
+    # dist/<name>: Flow on Linux, Flow_windows from build_windows.sh.
+    name=os.environ.get("FLOW_DIST_NAME", "Flow"),
 )
