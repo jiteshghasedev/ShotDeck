@@ -184,3 +184,32 @@ def test_a_roto_project_is_built_published_and_its_splines_exported():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def test_render_path_sets_the_session_output_nodes():
+    from flow_dcc.adapters import silhouette as adapter
+
+    class Node:
+        def __init__(self, type, props):
+            self.type, self.label, self.props = type, type, props
+
+        def property(self, name):
+            return self.props.get(name)
+
+    output, blur = Node("OutputNode", {"path": _Prop("")}), \
+        Node("BlurNode", {"path": _Prop("")})
+    fx = types.ModuleType("fx")
+    fx.activeSession = lambda: types.SimpleNamespace(nodes=[output, blur])
+    fx.beginUndo = fx.endUndo = lambda *a: None
+    sys.modules["fx"] = fx
+    try:
+        frames = tempfile.mkdtemp().replace("\\", "/") + \
+            "/for_approval/sh_mb/sh_mb.####.exr"
+        assert adapter.set_output_path(frames) == ["OutputNode"]
+        assert output.props["path"].value == frames
+        assert blur.props["path"].value == ""
+        assert os.path.isdir(os.path.dirname(frames))
+        fx.activeSession = lambda: None
+        assert adapter.set_output_path(frames) == []
+    finally:
+        del sys.modules["fx"]

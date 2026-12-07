@@ -81,7 +81,7 @@ def test_the_write_path_follows_the_script_name():
     assert plates.workfile_for("/x/sh/sh.%04d.exr", "/w/sh.nk") is None
     Ctx.department = "prep"
     assert plates.write_path(Ctx(), "/w/sh_prep_v0001.nk").startswith(
-        Ctx.entity_root + "/elements/prep/sh_prep_v0001/for_approval/")
+        Ctx.entity_root + "/nuke/prep/renders/sh_prep_v0001/for_approval/")
     Ctx.entity_root = ""
     assert plates.write_path(Ctx()) is None
 

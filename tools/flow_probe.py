@@ -177,7 +177,7 @@ def folders():
         tree(shot, 3)
     say("\n--- paint vs prep folders on this project's shots")
     for name in ("nuke/paint/scene", "nuke/prep/scene", "nuke/roto/scene",
-                 "elements/prep", "elements/roto", "nuke/renders"):
+                 "nuke/prep/renders", "elements/roto", "nuke/renders"):
         found = glob.glob(project + "/sequences/*/shots/*/" + name)
         say("{0:<20} {1} shots".format(name, len(found)))
     say("\n--- assets (point 10)")

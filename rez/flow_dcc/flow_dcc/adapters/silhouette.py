@@ -18,8 +18,9 @@ fx.Source("plate.[1001-1050].exr"), project.addItem, fx.io_modules[...]
 .export(path), fx.selection, fx.displayInformation, fx.askQuestion.
 
 shortcut: the plate lands in the Project bin, not in a session -- making a
-session from a Source (tools.session.SessionBuilder) and setting an Output
-node's path are undocumented; wire both once their scripts are read.
+session from a Source (tools.session.SessionBuilder) is undocumented; wire it
+once its script is read. Render Path sets the active session's Output nodes
+(set_output_path); the property name "path" is unconfirmed in Silhouette.
 """
 
 import logging
@@ -259,12 +260,58 @@ def show_render_path():
         return None
     path = plates.write_path(context.get(), scene, "_" + render_pass)
     folder = os.path.dirname(path)
+    frames = path.replace("%04d", "####")
     _, QtWidgets = _qt()
     QtWidgets.QApplication.clipboard().setText(folder)
-    return message("Render into this folder (copied to the clipboard):\n{0}"
-                   "\n\nas {1}, then {2} > Publish...".format(
-                       folder, os.path.basename(path).replace("%04d", "####"),
-                       MENU_NAME))
+    set_nodes = set_output_path(frames)
+    if set_nodes:
+        return message("Output path set on {0}:\n{1}\n\nRender, then {2} > "
+                       "Publish...".format(", ".join(set_nodes), frames,
+                                           MENU_NAME))
+    return message("No Output node in the active session: add one, or set "
+                   "its path by hand.\nRender into this folder (copied to the "
+                   "clipboard):\n{0}\n\nas {1}, then {2} > Publish...".format(
+                       folder, os.path.basename(frames), MENU_NAME))
+
+
+# Output node property that holds the file path; the others are guesses
+# tried when a Silhouette version names it differently.
+OUTPUT_PATH_PROPERTIES = ("path", "file", "filename")
+
+
+def set_output_path(frames):
+    """Point every Output node in the active session at frames
+    (.../<name>_mb.####.exr). Returns the labels of the nodes set.
+
+    ponytail: sets every Output node; ask which one if sessions start
+    carrying several outputs for different passes.
+    """
+    fx = _fx()
+    session = fx.activeSession() if hasattr(fx, "activeSession") else None
+    if session is None:
+        return []
+    folder = os.path.dirname(frames)
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    done = []
+    fx.beginUndo("Flow: Render Path")
+    try:
+        for node in getattr(session, "nodes", None) or []:
+            if "output" not in (getattr(node, "type", "") or "").lower():
+                continue
+            prop = next((node.property(n) for n in OUTPUT_PATH_PROPERTIES
+                         if node.property(n) is not None), None)
+            if prop is None:
+                log.warning("Output node %s: no path property in %s",
+                            node.label, [getattr(p, "id", p) for p in
+                                         getattr(node, "properties", [])])
+                continue
+            prop.value = frames
+            done.append(node.label)
+            log.info("%s -> %s", node.label, frames)
+    finally:
+        fx.endUndo()
+    return done
 
 
 # -- splines (lead feedback 11.5) ------------------------------------------
