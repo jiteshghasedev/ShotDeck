@@ -14,7 +14,8 @@ from . import context
 PLATES = "elements/plates"
 RENDERS = "nuke/renders"
 # Departments whose renders go elsewhere than nuke/renders (lead feedback).
-DEPARTMENT_RENDERS = {"prep": "nuke/prep/renders", "roto": "nuke/roto/renders"}
+DEPARTMENT_RENDERS = {"prep": "nuke/prep/renders", "rotoprep": "nuke/prep/renders",
+                      "roto": "nuke/roto/renders"}
 # Render folders of an older layout: Writes there are re-pointed, not left.
 OLD_RENDERS = ["elements/prep"]
 WORKFILE = "workfile"
@@ -68,7 +69,7 @@ def plates_dir(ctx=None):
 
 def renders_dir(ctx=None):
     """This department's render folder: nuke/renders, or nuke/prep/renders
-    for prep and nuke/roto/renders for roto."""
+    for prep (and the RotoPrep step) and nuke/roto/renders for roto."""
     ctx = ctx or context.get()
     if not ctx.entity_root:
         return None
@@ -83,7 +84,7 @@ def render_roots(ctx=None):
     if not ctx.entity_root:
         return []
     return [ctx.entity_root + "/" + r
-            for r in [RENDERS] + list(DEPARTMENT_RENDERS.values())
+            for r in [RENDERS] + sorted(set(DEPARTMENT_RENDERS.values()))
             + OLD_RENDERS]
 
 
