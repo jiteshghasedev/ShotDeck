@@ -11,7 +11,7 @@ lock over from another workstation (common asks first). Anyone else's lock
 is cleared by that artist reopening the file, or by deleting the .lock file.
 
 A session that is in use refreshes the lock's "seen" time (touch). One
-left idle for IDLE_MINUTES gives its lock up itself (Nuke: Flow's idle
+left idle for IDLE_MINUTES gives its lock up itself (Nuke, Silhouette: idle
 check), and a lock not refreshed for that long -- a crashed session on
 another workstation -- counts as free. Either way the next person to open
 the file gets the host's own autosave offer. A task's reviewers (leads,

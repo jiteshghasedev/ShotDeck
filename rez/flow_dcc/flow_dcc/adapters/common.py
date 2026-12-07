@@ -9,6 +9,7 @@ for a host with no Qt to show picker.ask().
 import functools
 import os
 import sys
+import time
 
 from . import MENU_NAME
 from .. import (context, deadline, lock, paths, picker, plates, publish,
@@ -228,6 +229,73 @@ def watch_publish(adapter, job, process, every=5000):
     timer.timeout.connect(check)
     _watching.append(timer)
     timer.start()
+
+
+# -- idle script lock (flow_dcc/lock.py) ------------------------------------
+
+_idle = {"active": 0.0, "released": None, "told": None}
+
+
+def watch_idle(adapter, every=60000):
+    """Keep the open scene's lock fresh while the artist works; give it up
+    after lock.IDLE_MINUTES without a key or a click, so a lead can open the
+    scene (the host's own autosave holds what was not saved). Nuke and
+    Silhouette: any host with a QApplication."""
+    try:
+        from PySide6.QtCore import QEvent, QObject, QTimer
+        from PySide6.QtWidgets import QApplication
+    except ImportError:
+        from PySide2.QtCore import QEvent, QObject, QTimer
+        from PySide2.QtWidgets import QApplication
+    kinds = (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel)
+
+    class Activity(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in kinds:
+                _idle["active"] = time.time()
+            return False
+
+    _idle["active"] = time.time()
+    watcher = Activity()
+    QApplication.instance().installEventFilter(watcher)
+    timer = QTimer()
+    timer.timeout.connect(lambda: idle_tick(adapter, time.time()))
+    _watching.extend([watcher, timer])          # kept alive
+    timer.start(every)
+
+
+def idle_tick(adapter, now):
+    """Once a minute: give the lock up when idle, refresh it when in use,
+    and take it back -- or warn -- when the artist returns."""
+    path = adapter.current_scene()
+    if not path:
+        return
+    idle = now - _idle["active"] > lock.IDLE_MINUTES * 60
+    if idle:
+        if _idle["released"] != path:
+            lock.release(path)
+            _idle["released"] = path
+            sys.stdout.write("Flow: idle {0} min: gave up the lock on {1}\n"
+                             .format(lock.IDLE_MINUTES, path))
+        return
+    if lock.touch(path):
+        return
+    # Back from idle, or a reviewer took the file: take it back if free.
+    info = lock.holder(path)
+    if info is None:
+        try:
+            lock.take(path)
+            lock.keep_only(path)
+            _idle["released"] = None
+            return
+        except Exception:
+            info = lock.holder(path) or {}
+    if _idle["told"] != (path, info.get("user")):
+        _idle["told"] = (path, info.get("user"))
+        adapter.message("{0} was opened by {1} while you were away.\n\nDo "
+                        "not save over it: Save As a new version to keep "
+                        "your changes.".format(os.path.basename(path),
+                                               lock.describe(info)))
 
 
 def retry_publishes(adapter, quiet=False):

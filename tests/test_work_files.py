@@ -226,6 +226,34 @@ def test_an_idle_lock_frees_the_file_and_a_reviewer_can_take_a_live_one(
 
 
 @_with_shot
+def test_an_idle_session_gives_its_lock_up_and_warns_on_return(shot, work):
+    """The once-a-minute check Nuke and Silhouette both run."""
+    import time
+    _touch(work, "AD1030_jitesh_Anim_v0001.ma")
+    path = work + "/AD1030_jitesh_Anim_v0001.ma"
+    host = _Host(scene=path)
+    lock.take(path)
+    now = time.time()
+    common._idle.update(active=now, released=None, told=None)
+    try:
+        common.idle_tick(host, now + 60)                   # working
+        assert lock.touch(path)
+        away = now + lock.IDLE_MINUTES * 60 + 5
+        common.idle_tick(host, away)                       # idle: released
+        assert not os.path.exists(lock.lock_path(path))
+        common._idle["active"] = away                      # back, file free
+        common.idle_tick(host, away + 60)
+        assert lock.touch(path) and not host.told
+        lock.release(path)                                 # a lead took it
+        _foreign_lock(path, "lead")
+        common.idle_tick(host, away + 120)
+        common.idle_tick(host, away + 180)                 # told once only
+        assert len(host.told) == 1 and "Save As" in host.told[0]
+    finally:
+        lock.release_all()
+
+
+@_with_shot
 def test_a_crashed_session_on_this_machine_does_not_block(shot, work):
     if os.name != "posix":
         return                     # no safe liveness check on Windows

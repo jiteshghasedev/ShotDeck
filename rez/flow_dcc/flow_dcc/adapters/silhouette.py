@@ -85,6 +85,7 @@ def install():
     _defer(_build_menu)
     _defer(_start, 500)
     _defer(_resume_publishes, 1000)
+    _defer(lambda: common.watch_idle(sys.modules[__name__]), 1500)
     return True
 
 

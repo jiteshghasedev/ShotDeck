@@ -48,72 +48,8 @@ def install():
     nuke.addKnobChanged(_on_write_knob, nodeClass="Write")
     _after_startup(setup_empty_script)
     _after_startup(_resume_publishes)
-    _after_startup(_watch_idle)
+    _after_startup(lambda: common.watch_idle(sys.modules[__name__]))
     return True
-
-
-# -- idle script lock (flow_dcc/lock.py) ------------------------------------
-
-_idle = {"active": 0.0, "released": None, "told": None}
-
-
-def _watch_idle(every=60000):
-    """Keep the open script's lock fresh while the artist works; give it up
-    after lock.IDLE_MINUTES without a key or a click, so a lead can open the
-    script (Nuke's own autosave holds what was not saved)."""
-    try:
-        from PySide6.QtCore import QEvent, QObject, QTimer
-        from PySide6.QtWidgets import QApplication
-    except ImportError:
-        from PySide2.QtCore import QEvent, QObject, QTimer
-        from PySide2.QtWidgets import QApplication
-    import time
-    kinds = (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel)
-
-    class Activity(QObject):
-        def eventFilter(self, obj, event):
-            if event.type() in kinds:
-                _idle["active"] = time.time()
-            return False
-
-    _idle["active"] = time.time()
-    watcher = Activity()
-    QApplication.instance().installEventFilter(watcher)
-    timer = QTimer()
-    timer.timeout.connect(lambda: _idle_tick(time.time()))
-    common._watching.extend([watcher, timer])   # kept alive
-    timer.start(every)
-
-
-def _idle_tick(now):
-    path = current_scene()
-    if not path:
-        return
-    idle = now - _idle["active"] > lock.IDLE_MINUTES * 60
-    if idle:
-        if _idle["released"] != path:
-            lock.release(path)
-            _idle["released"] = path
-            log.info("idle %d min: gave up the lock on %s", lock.IDLE_MINUTES,
-                     path)
-        return
-    if lock.touch(path):
-        return
-    # Back from idle, or a reviewer took the file: take it back if free.
-    info = lock.holder(path)
-    if info is None:
-        try:
-            lock.take(path)
-            lock.keep_only(path)
-            _idle["released"] = None
-            return
-        except Exception:
-            info = lock.holder(path) or {}
-    if _idle["told"] != (path, info.get("user")):
-        _idle["told"] = (path, info.get("user"))
-        message("{0} was opened by {1} while this Nuke was idle.\n\nDo not "
-                "save over it: Save As a new version to keep your changes."
-                .format(os.path.basename(path), lock.describe(info)))
 
 
 def _on_save():
