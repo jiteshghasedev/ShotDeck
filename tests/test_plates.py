@@ -82,9 +82,6 @@ def test_the_write_path_follows_the_script_name():
     Ctx.department = "prep"
     assert plates.write_path(Ctx(), "/w/sh_prep_v0001.nk").startswith(
         Ctx.entity_root + "/nuke/prep/renders/sh_prep_v0001/for_approval/")
-    Ctx.department = "rotoprep"                    # the RotoPrep step
-    assert plates.write_path(Ctx(), "/w/sh_rotoprep_v0002.nk").startswith(
-        Ctx.entity_root + "/nuke/prep/renders/sh_rotoprep_v0002/")
     Ctx.entity_root = ""
     assert plates.write_path(Ctx()) is None
 

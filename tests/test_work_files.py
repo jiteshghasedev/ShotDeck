@@ -342,6 +342,13 @@ def test_a_picked_department_has_its_own_folder_and_versions(shot, work):
     finally:
         del os.environ["FLOW_DEPARTMENT"]
     assert paths.work_dir() == work                       # back to the step
+    os.environ.update(FLOW_STEP="RotoPrep", FLOW_SOFTWARE="nuke")
+    try:                                                  # RotoPrep is prep
+        assert versioning.next_scene_path() ==             shot + "/nuke/prep/scene/AD1030_jitesh_prep_v0001.nk"
+        from flow_dcc import plates
+        assert plates.renders_dir() == shot + "/nuke/prep/renders"
+    finally:
+        os.environ.update(FLOW_STEP="Anim", FLOW_SOFTWARE="maya")
 
 
 def test_the_launch_dialog_lists_a_departments_files_and_answers():

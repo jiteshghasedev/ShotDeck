@@ -48,6 +48,11 @@ def _sequence(task):
     return seq or ""
 
 
+# Steps whose folders are another department's: RotoPrep works in nuke/prep.
+# Same map as flow_dcc's context.DEPARTMENT_ALIASES.
+STEP_FOLDERS = {"rotoprep": "prep"}
+
+
 def folders(project, task):
     """[(label, path, exists), ...] for the right-click menu. Everything in
     config.ENTITY_SUBFOLDERS, plus the root itself."""
@@ -59,6 +64,7 @@ def folders(project, task):
             else "Asset folder", root, os.path.isdir(root))]
 
     step = ((task.get("step") or {}).get("name") or "").lower()
+    step = STEP_FOLDERS.get(step, step)
     for label, rel in config.ENTITY_SUBFOLDERS:
         if "{step}" in rel and not step:
             continue
