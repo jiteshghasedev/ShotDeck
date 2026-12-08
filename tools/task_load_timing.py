@@ -3,9 +3,10 @@
 
 Same SGClient methods, same order as ui/main_window.py: bootstrap, home
 page open tasks, their notes and latest versions, the search list, then
-one project's tasks. Run on Linux and Windows and compare.
+every project page the artist has tasks on (or just the one named), then
+lists those tasks. Run on Linux and Windows and compare.
 
-    python tools/task_load_timing.py <artist email> [project name]
+    python tools/task_load_timing.py [artist email] [project name]
 """
 
 import os
@@ -17,9 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import notes_service  # noqa: E402
 from sg_client import MINE, SGClient  # noqa: E402
 
-if len(sys.argv) < 2:
-    sys.exit(__doc__)
-EMAIL = sys.argv[1]
+EMAIL = sys.argv[1] if len(sys.argv) > 1 else "jitesh@5and8.ai"
 PROJECT = sys.argv[2] if len(sys.argv) > 2 else None
 total = 0.0
 
@@ -51,16 +50,29 @@ def main():
         step("notes task_summary", notes_service.NotesService(sg).task_summary, tasks)
         step("latest_versions_for_tasks", sg.latest_versions_for_tasks,
              [t["id"] for t in tasks])
-    step("all_my_tasks (search)", sg.all_my_tasks)
+    every = step("all_my_tasks (search)", sg.all_my_tasks)
 
     if PROJECT:
-        project = next((p for p in projects if PROJECT in (p.get("name"), p.get("code"))), None)
-        if not project:
+        pages = [p for p in projects if PROJECT in (p.get("name"), p.get("code"))]
+        if not pages:
             sys.exit(f"{PROJECT!r} is not an active project")
-        step("software_for_project", sg.software_for_project, project)
-        step("my_tasks (project page)", sg.my_tasks, project, None, MINE)
+    else:
+        mine = {(t.get("project") or {}).get("id") for t in every}
+        pages = [p for p in projects if p["id"] in mine]
+    for project in pages:
+        print(f"-- {project['name']}")
+        step("  software_for_project", sg.software_for_project, project)
+        step("  my_tasks (project page)", sg.my_tasks, project, None, MINE)
 
     print(f"\n{'total':<36} {total:9.1f} ms  (Flow runs some of these in parallel)")
+
+    print(f"\nAll {len(every)} tasks for {EMAIL}:")
+    for t in sorted(every, key=lambda t: ((t.get("project") or {}).get("name") or "",
+                                          (t.get("entity") or {}).get("name") or "")):
+        print(f"  {(t.get('project') or {}).get('name') or '':<24}"
+              f" {(t.get('entity') or {}).get('name') or '':<40}"
+              f" {t.get('content') or '':<20} {t.get('sg_status_list') or '':<6}"
+              f" due {t.get('due_date') or '-'}")
 
 
 if __name__ == "__main__":
