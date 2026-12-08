@@ -73,15 +73,16 @@ def test_a_failed_upload_resumes_without_a_second_version():
     assert version["code"] == "MV_001_nanda_comp_v0003"
     assert version["sg_status_list"] == "rev"
     assert version["user"] == {"type": "HumanUser", "id": 7}
+    assert version["description"] == "Published by nanda"
     assert sg.uploads == [("Version", 501, job["movie"],
                            "sg_uploaded_movie")]
     to, subject, html = mails[0]
-    assert to == ["nanda@5and8.ai"] and "v0003" in subject
+    assert to == ["nanda@5and8.ai", "lead@5and8.ai"] and "v0003" in subject
     assert "/detail/Version/501" in html
     assert version_publish.pending() == []
 
 
-def test_roto_publishes_also_mail_the_reviewers():
+def test_every_departments_publish_mails_the_reviewers():
     version_publish.QUEUE_DIR = tempfile.mkdtemp()
     job = _job("roto")
     sg, mails = _SG(fail_upload=0), []

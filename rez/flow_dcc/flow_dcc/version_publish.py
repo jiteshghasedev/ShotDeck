@@ -28,8 +28,6 @@ QUEUE_DIR = os.environ.get(
     "FLOW_PENDING_VERSIONS", os.path.expanduser("~/.flow/pending_versions"))
 STATUS = os.environ.get("FLOW_PUBLISH_VERSION_STATUS", "rev")
 LEAD_FIELD = os.environ.get("FLOW_TASK_LEAD_FIELD", "task_reviewers")
-# Departments whose publishes also mail the task's reviewers (lead feedback).
-MAIL_REVIEWERS = ("roto",)
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "version_worker.py")
 
@@ -53,7 +51,6 @@ def entry(name, frames, first, last, ctx=None):
         "email": os.environ.get("FLOW_USER_EMAIL", ""),
         "artist": ctx.artist,
         "department": ctx.department,
-        "mail_reviewers": ctx.department in MAIL_REVIEWERS,
         "done": [],                     # steps finished, in order
         "version_id": None,
         "error": "",
@@ -151,6 +148,11 @@ def _create_version(sg, job):
         "sg_last_frame": job["last"],
         "frame_range": "{0}-{1}".format(job["first"], job["last"]),
     }
+    # The script key creates it, so "Created by" reads SG_daemon: the
+    # description names the artist who published.
+    artist = job.get("artist") or job.get("email")
+    if artist:
+        data["description"] = "Published by " + artist
     if job.get("entity"):
         data["entity"] = job["entity"]
     user = _user(sg, job["email"])
@@ -168,16 +170,16 @@ def _user(sg, email):
 
 
 def _recipients(sg, job):
+    """The artist and the task's reviewers, every department."""
     to = [job["email"]] if job["email"] else []
-    if job.get("mail_reviewers"):
-        task = sg.find_one("Task", [["id", "is", job["task"]["id"]]],
-                           [LEAD_FIELD]) or {}
-        ids = [u["id"] for u in task.get(LEAD_FIELD) or []
-               if u.get("type") == "HumanUser"]
-        if ids:
-            to += [u["email"] for u in sg.find(
-                "HumanUser", [["id", "in", ids]], ["email"])
-                if u.get("email") and u["email"] not in to]
+    task = sg.find_one("Task", [["id", "is", job["task"]["id"]]],
+                       [LEAD_FIELD]) or {}
+    ids = [u["id"] for u in task.get(LEAD_FIELD) or []
+           if u.get("type") == "HumanUser"]
+    if ids:
+        to += [u["email"] for u in sg.find(
+            "HumanUser", [["id", "in", ids]], ["email"])
+            if u.get("email") and u["email"] not in to]
     return to
 
 
