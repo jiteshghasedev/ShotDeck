@@ -216,12 +216,16 @@ def start(job, runner=None, movie_tool=None):
     """Run the job in its own process, which outlives the DCC.
 
     runner is the command that runs version_worker.py: Nuke in terminal mode
-    ([nuke, "-t"]), which also makes the movie, or a plain Python
+    ([nuke, "-i", "-t"]), which also makes the movie, or a plain Python
     (["/usr/bin/python3"]) with movie_tool "ffmpeg". Both are kept on the job,
     so whichever DCC resumes it runs it the same way. Returns the Popen.
     """
     if runner:
         job["runner"], job["movie_tool"] = list(runner), movie_tool or "nuke"
+    if job["runner"][1:] == ["-t"]:
+        # Saved before -i: a render licence is not served here, so it would
+        # fail again on every retry (nuke adapter's publish_runner).
+        job["runner"] = [job["runner"][0], "-i", "-t"]
     save(job)
     log = os.path.splitext(job["_file"])[0] + ".log"
     with open(log, "a") as out:

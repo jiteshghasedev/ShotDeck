@@ -642,8 +642,17 @@ def is_modified():
 
 
 def publish_runner():
-    """Nuke in terminal mode runs the background publish (version_worker)."""
-    return [_nuke().EXE_PATH, "-t"]
+    """Nuke in terminal mode runs the background publish (version_worker).
+
+    -i takes an interactive licence, the kind this session already holds:
+    plain -t asks for a render licence, which the 5and8 server does not
+    serve ("nuke ... render only ... ENT_STATUS_RLM_LICENSE_NO_SERV_SUPP").
+    A NukeX session asks for NukeX, so the worker wants what it has."""
+    nuke = _nuke()
+    runner = [nuke.EXE_PATH, "-i", "-t"]
+    if nuke.env.get("nukex"):
+        runner.insert(1, "--nukex")
+    return runner
 
 
 def action_publish():

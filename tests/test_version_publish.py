@@ -134,3 +134,34 @@ def test_a_dead_worker_is_seen_on_every_os():
     assert version_publish.stalled(job), "resumed by Retry Pending Publishes"
     job["pid"] = os.getpid()
     assert not version_publish.stalled(job), "still running: left alone"
+
+
+def test_nuke_publishes_on_an_interactive_licence():
+    # The site serves no Nuke render licence: plain -t failed every publish.
+    import types
+    from flow_dcc.adapters import nuke as adapter
+    fake = types.ModuleType("nuke")
+    fake.EXE_PATH, fake.env = "/n/Nuke16.0", {"nukex": False}
+    sys.modules["nuke"] = fake
+    try:
+        assert adapter.publish_runner() == ["/n/Nuke16.0", "-i", "-t"]
+        fake.env["nukex"] = True
+        assert adapter.publish_runner() == ["/n/Nuke16.0", "--nukex", "-i", "-t"]
+    finally:
+        del sys.modules["nuke"]
+
+    started = []
+    real = version_publish.subprocess.Popen, version_publish.save
+    version_publish.subprocess.Popen = lambda cmd, **k: started.append(cmd) or \
+        types.SimpleNamespace(pid=1)
+    version_publish.save = lambda job: None
+    try:
+        job = {"_file": tempfile.mkdtemp() + "/job.json",
+               "runner": ["/n/Nuke16.0", "-t"], "movie_tool": "nuke"}
+        version_publish.start(job)             # queued before the fix: Retry
+        assert started[0][:3] == ["/n/Nuke16.0", "-i", "-t"]
+        job["runner"] = ["/usr/bin/python3"]
+        version_publish.start(job)
+        assert started[1][0] == "/usr/bin/python3" and "-i" not in started[1]
+    finally:
+        version_publish.subprocess.Popen, version_publish.save = real
