@@ -395,6 +395,41 @@ def test_a_write_can_render_into_an_older_version_again():
             os.environ["FLOW_ENTITY_ROOT"] = old_env
 
 
+def test_opening_an_old_script_points_its_write_at_for_approval():
+    # A pre-for_approval Write rendered to renders/<name>/ and Publish said
+    # "no render yet": opening the script must re-point it, not the next save.
+    from flow_dcc.adapters import common
+    from flow_dcc.adapters import nuke as adapter
+    shot = tempfile.mkdtemp().replace("\\", "/")
+    name = "sh_jitesh_comp_v0001"
+    script = shot + "/nuke/comp/scene/" + name + ".nk"
+    renders = shot + "/nuke/renders/"
+    made = []
+    fake, root = _fake_nuke(made)
+    old = _Node(file=f"{renders}{name}/{name}.%04d.exr")
+    other = _Node(file="/elsewhere/out.%04d.exr")
+    made += [old, other]
+    old_env = os.environ.get("FLOW_ENTITY_ROOT")
+    os.environ["FLOW_ENTITY_ROOT"] = shot
+    real = (adapter.current_scene, adapter._after_startup, common.opening)
+    adapter.current_scene = lambda: script
+    adapter._after_startup = lambda func: None
+    common.opening = lambda module, path: True
+    sys.modules["nuke"] = fake
+    try:
+        adapter._on_load()
+        assert old["file"].value() == \
+            f"{renders}{name}/for_approval/{name}/{name}.%04d.exr"
+        assert other["file"].value() == "/elsewhere/out.%04d.exr"
+    finally:
+        del sys.modules["nuke"]
+        adapter.current_scene, adapter._after_startup, common.opening = real
+        if old_env is None:
+            del os.environ["FLOW_ENTITY_ROOT"]
+        else:
+            os.environ["FLOW_ENTITY_ROOT"] = old_env
+
+
 def test_annotation_files_go_to_the_projects_reference_folder():
     from flow_dcc import review
 

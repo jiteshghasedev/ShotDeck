@@ -62,13 +62,21 @@ def _on_load():
     """Lock every script Nuke opens, File menu included. One someone else
     has open is cleared again -- Nuke has no way to cancel the load. One
     another artist saved is offered as a copy of the current artist's own,
-    after the load: Nuke cannot save from inside it."""
+    after the load: Nuke cannot save from inside it.
+
+    Its Writes are re-pointed at once, not at the next save: a script made
+    before for_approval rendered to the old folder, and Publish found nothing
+    where it looks."""
     module = sys.modules[__name__]
     path = current_scene()
     if not common.opening(module, path):
         _after_startup(_clear)                  # not from inside the load
     elif path:
         _after_startup(lambda: common.offer_own_copy(module, path))
+        try:
+            _retarget_writes(path)
+        except Exception as e:                  # never break the open
+            log.warning("render paths not updated: %s", e)
 
 
 def _clear():
