@@ -76,8 +76,9 @@ def test_a_failed_upload_resumes_without_a_second_version():
     assert version["description"] == "Published by nanda"
     assert sg.uploads == [("Version", 501, job["movie"],
                            "sg_uploaded_movie")]
-    to, subject, html = mails[0]
-    assert to == ["nanda@5and8.ai", "lead@5and8.ai"] and "v0003" in subject
+    to, cc, subject, html = mails[0]
+    assert to == ["nanda@5and8.ai"] and cc == ["lead@5and8.ai"]
+    assert "v0003" in subject
     assert "/detail/Version/501" in html
     assert version_publish.pending() == []
 
@@ -89,7 +90,18 @@ def test_every_departments_publish_mails_the_reviewers():
     version_publish.save(job)
     version_publish.run(job, lambda: sg, lambda j: None,
                         lambda *a: mails.append(a))
-    assert mails[0][0] == ["nanda@5and8.ai", "lead@5and8.ai"]
+    assert mails[0][:2] == (["nanda@5and8.ai"], ["lead@5and8.ai"])
+
+
+def test_no_artist_address_mails_the_reviewers():
+    version_publish.QUEUE_DIR = tempfile.mkdtemp()
+    job = _job()
+    job["email"] = ""
+    sg, mails = _SG(fail_upload=0), []
+    version_publish.save(job)
+    version_publish.run(job, lambda: sg, lambda j: None,
+                        lambda *a: mails.append(a))
+    assert mails[0][:2] == (["lead@5and8.ai"], [])
 
 
 def test_a_frames_only_version_shows_its_first_frame():

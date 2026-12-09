@@ -127,3 +127,52 @@ def _send_email():
         sys.path.insert(0, config.PIPELINE_ROOT)
     from services.mailer import send_email    # pipeline's SMTP helper
     return send_email
+
+
+def _reviewers(sg, task):
+    """Addresses of the task's reviewers (config.TASK_LEAD_FIELD)."""
+    found = sg.find_one("Task", [["id", "is", task["id"]]],
+                        [config.TASK_LEAD_FIELD]) or {}
+    ids = [u["id"] for u in found.get(config.TASK_LEAD_FIELD) or []
+           if u.get("type") == "HumanUser"]
+    if not ids:
+        return []
+    return [u["email"] for u in sg.find(
+        "HumanUser", [["id", "in", ids]], ["email"]) if u.get("email")]
+
+
+def after_publish(sg, task, version, artist, email):
+    """Mail a Flow publish to the artist, the task's reviewers in cc (the
+    same people a Nuke publish mails, flow_dcc.version_publish). No artist
+    address: the reviewers are the To. Returns (to, cc); raises if the mail
+    cannot go -- the caller reports it, the Version is already up."""
+    if os.environ.get("FLOW_MAIL_OFF") == "1":
+        return [], []
+    to = [email] if email else []
+    cc = [a for a in _reviewers(sg, task) if a not in to]
+    if not to:
+        to, cc = cc, []
+    if not to:
+        log.info("nobody to mail for Version %s", version["id"])
+        return [], []
+    redirect = os.environ.get("FLOW_MAIL_REDIRECT")
+    if redirect:
+        log.info("publish mail for %s cc %s redirected to %s", to, cc, redirect)
+        to, cc = [redirect], []
+    name = version.get("code") or str(version["id"])
+    entity = (task.get("entity") or {}).get("name") or ""
+    subject = f"Published {name} - {artist}"
+    body = ("<p><b>{0}</b> published <b>{1}</b> ({2} {3}).</p>"
+            '<p><a href="{4}">Open the Version in ShotGrid</a></p>').format(
+                html.escape(artist), html.escape(name), html.escape(entity),
+                html.escape(task.get("content") or ""),
+                config.entity_url("Version", version["id"]))
+    send = _send_email()
+    try:
+        send(to, subject, body, cc_addrs=cc)
+    except TypeError:
+        # ponytail: a pipeline mailer older than cc_addrs; drop once deployed.
+        send(to + cc, subject, body)
+    log.info("publish mail for Version %s sent to %s cc %s",
+             version["id"], to, cc)
+    return to, cc

@@ -128,11 +128,18 @@ def run(job, sg_factory, make_movie, send_mail):
 
 def _mail(sg, job, send_mail):
     """A mail that cannot go (workstations may have no route to the SMTP
-    host) never holds the publish back: the Version is already up."""
+    host) never holds the publish back: the Version is already up. What
+    happened is printed, so the worker's .log says it after the job is gone."""
     try:
-        send_mail(_recipients(sg, job), *message(job))
+        to, cc = _recipients(sg, job)
+        if not to:
+            print("Flow: no mail -- no artist address, no task reviewers")
+            return
+        send_mail(to, cc, *message(job))
+        print("Flow: mailed to {0}, cc {1}".format(to, cc or "nobody"))
     except Exception as e:
         job["mail_error"] = str(e)
+        print("Flow: mail failed: {0}".format(e))
 
 
 def _create_version(sg, job):
@@ -170,17 +177,19 @@ def _user(sg, email):
 
 
 def _recipients(sg, job):
-    """The artist and the task's reviewers, every department."""
+    """(to, cc): the artist, with the task's reviewers in cc, every
+    department. No artist address: the reviewers are the To."""
     to = [job["email"]] if job["email"] else []
     task = sg.find_one("Task", [["id", "is", job["task"]["id"]]],
                        [LEAD_FIELD]) or {}
     ids = [u["id"] for u in task.get(LEAD_FIELD) or []
            if u.get("type") == "HumanUser"]
+    cc = []
     if ids:
-        to += [u["email"] for u in sg.find(
+        cc = [u["email"] for u in sg.find(
             "HumanUser", [["id", "in", ids]], ["email"])
             if u.get("email") and u["email"] not in to]
-    return to
+    return (to, cc) if to else (cc, [])
 
 
 def link(job):
@@ -200,7 +209,7 @@ def message(job):
     return subject, html
 
 
-def send_mail(to, subject, html):
+def send_mail(to, cc, subject, html):
     """The pipeline's mailer, as Flow's status mails use it."""
     if not to:
         return
@@ -209,7 +218,11 @@ def send_mail(to, subject, html):
     if root not in sys.path:
         sys.path.append(root)
     from services.mailer import send_email
-    send_email(to, subject, html)
+    try:
+        send_email(to, subject, html, cc_addrs=cc)
+    except TypeError:
+        # ponytail: a pipeline mailer older than cc_addrs; drop once deployed.
+        send_email(to + cc, subject, html)
 
 
 # -- the worker process ---------------------------------------------------

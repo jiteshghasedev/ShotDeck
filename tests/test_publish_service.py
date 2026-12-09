@@ -6,6 +6,11 @@ import tempfile
 import config
 import fakes
 import publish_service as ps
+import status_mail
+
+# No publish in these tests may reach the studio's SMTP host.
+MAILS = []
+status_mail._send_email = lambda: lambda *a, **k: MAILS.append((a, k))
 
 TMP = tempfile.mkdtemp(prefix="flow-tests-")
 
@@ -176,6 +181,19 @@ def test_publish_creates_uploads_and_credits_the_artist():
     assert sg.uploads and sg.uploads[0][2] == config.VERSION_MEDIA_FIELD
     assert any("Uploading" in s for s in stages)
     assert result.url.endswith(f"/detail/Version/{version['id']}")
+
+
+def test_publish_mails_the_artist_with_the_reviewers_in_cc():
+    sg = fakes.FakeShotgun()
+    lead = dict(fakes.PRODUCER)
+    task = fakes.add_task(sg, "Compositing", task_id=fakes.TASK["id"])
+    task[config.TASK_LEAD_FIELD] = [{"type": "HumanUser", "id": lead["id"]}]
+    del MAILS[:]
+    result = service(sg).publish(request())
+    (to, subject, body), kw = MAILS[0]
+    assert to == [fakes.ARTIST["email"]] and kw == {"cc_addrs": [lead["email"]]}
+    assert "SH010_Comp_v004" in subject and not result.mail_error
+    assert f"/detail/Version/{result.id}" in body
 
 
 def test_still_publish_also_uploads_a_thumbnail():

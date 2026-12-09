@@ -22,6 +22,7 @@ import applog
 import config
 import media_inspector
 import preflight
+import status_mail
 
 log = applog.get()
 
@@ -144,13 +145,15 @@ class PublishRequest:
 
 class PublishResult:
     def __init__(self, version, media_info=None, elapsed=0.0,
-                 work_file_note="", work_file_error="", note_error=""):
+                 work_file_note="", work_file_error="", note_error="",
+                 mail_error=""):
         self.version = version
         self.media_info = media_info
         self.elapsed = elapsed
         self.work_file_note = work_file_note
         self.work_file_error = work_file_error
         self.note_error = note_error
+        self.mail_error = mail_error
 
     @property
     def id(self):
@@ -372,12 +375,27 @@ class PublishService:
                 log.warning("publish note not posted: %s", e)
                 note_error = str(e)
 
+        mail_error = ""
+        say("Mailing the reviewers…")
+        owner = self.sg.owner or {}
+        try:
+            to, cc = status_mail.after_publish(
+                self.sg.sg, task, version,
+                owner.get("name") or self.sg.login or "", owner.get("email"))
+            audit("mailed", version=version["id"], to=",".join(to),
+                  cc=",".join(cc))
+        except Exception as e:
+            # Same reasoning again: published, and the mail is worth saying.
+            log.warning("publish mail not sent: %s", e)
+            mail_error = str(e)
+
         elapsed = time.time() - started
         audit("finished", version=version["id"], version_name=request.name,
               seconds=round(elapsed, 1), work_file=bool(request.work_file),
               work_file_ok=not error)
         say("Done")
-        return PublishResult(version, info, elapsed, note, error, note_error)
+        return PublishResult(version, info, elapsed, note, error, note_error,
+                             mail_error)
 
     def _cleanup(self, version):
         """Remove a Version that never got its media."""

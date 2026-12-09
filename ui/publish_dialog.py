@@ -905,6 +905,8 @@ class _ResultPage(QFrame):
                             f"({result.work_file_error})")
         if result.note_error:
             problems.append(f"the note was not posted ({result.note_error})")
+        if result.mail_error:
+            problems.append(f"no mail went out ({result.mail_error})")
         if problems:
             self.note.setText("The Version is published, but "
                               + " and ".join(problems) + ".")
