@@ -632,4 +632,4 @@ DELIVERY_DONE_STATUS = os.environ.get("FLOW_DELIVERY_DONE_STATUS", "dlvd")
 APP_TITLE = "Flow"
 # Release number: bump it and add a CHANGELOG.md entry with every release.
 # FlowDash shows it too, so a web server running an old clone is easy to spot.
-APP_VERSION = "1.3.4"
+APP_VERSION = "1.3.5"

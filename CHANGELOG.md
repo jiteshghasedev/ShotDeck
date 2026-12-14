@@ -15,6 +15,43 @@ From 1.3.1, `APP_VERSION` is the repo's release: the git tag is
 For each release: bump the number that changed, add a section here, commit,
 then tag it (`git tag v1.3.1`).
 
+## Flow 1.3.5, flow_dcc 1.8.1
+
+Flow
+- Windows: Flow.exe, built with `tools/build/build_windows.sh` into
+  `dist/Flow_windows/` and zipped as `Flow-<APP_VERSION>-win64.zip`.
+  Credentials come from `C:\ProgramData\Flow\sgdesk.env`; sign-in checks
+  the AD group through `whoami /groups`.
+- Windows: `/jobs` and `/software` map to `J:` and `S:` (`FLOW_PATH_MAP`
+  overrides). ShotGrid keeps the Linux form.
+- Windows: Software launches read ShotGrid `windows_path` /
+  `windows_args`; folders open in Explorer; children start without a
+  console window.
+- Publishing from the Flow dialog mails the artist, with the task's
+  reviewers in Cc.
+
+flow_dcc
+- Nuke: comp renders go to `nuke/renders/delivery/<name>/for_approval/`.
+  Writes still in `nuke/renders/<name>/` move there when a script opens.
+- Nuke: Follow script version starts unticked; the artist ticks it. An
+  unticked Write's Render version dropdown names the version it is
+  pinned to.
+- Nuke: the Render version dropdown lists every version of the script
+  from v0001, rendered or not.
+- Nuke: Writes of a script made before for_approval are re-pointed when
+  it opens, not at the next save.
+- Nuke: the background publish runs `nuke -i -t` (interactive licence);
+  `nuke -t` failed on the studio licence server.
+- Every department's publish mails the artist, with the task's reviewers
+  in Cc; the Version description says "Published by <artist>".
+- Prep (RotoPrep too) saves in `nuke/prep/scene` and renders into
+  `nuke/prep/renders`. Existing `_rotoprep_` scripts are not listed; move
+  them by hand.
+- Silhouette: idle projects release their lock like Nuke's. Render Path
+  sets the Output nodes to the pass's frames path.
+- Windows: dead publish workers and lock holders are detected, so Retry
+  Pending Publishes and stale locks work as on Linux.
+
 ## Flow 1.3.4, flow_dcc 1.8.0
 
 Flow
