@@ -12,11 +12,12 @@ import shutil
 from . import context
 
 PLATES = "elements/plates"
-RENDERS = "nuke/renders"
-# Departments whose renders go elsewhere than nuke/renders (lead feedback).
+RENDERS = "nuke/renders/delivery"
+# Departments whose renders go elsewhere than RENDERS (lead feedback).
 DEPARTMENT_RENDERS = {"prep": "nuke/prep/renders", "roto": "nuke/roto/renders"}
 # Render folders of an older layout: Writes there are re-pointed, not left.
-OLD_RENDERS = ["elements/prep"]
+# nuke/renders/ itself held comp renders before delivery/ (lead feedback).
+OLD_RENDERS = ["elements/prep", "nuke/renders"]
 WORKFILE = "workfile"
 FOR_APPROVAL = "for_approval"
 # Publish copies a department's <name>/ render folder here (lead feedback).
@@ -67,7 +68,7 @@ def plates_dir(ctx=None):
 
 
 def renders_dir(ctx=None):
-    """This department's render folder: nuke/renders, or nuke/prep/renders
+    """This department's render folder: nuke/renders/delivery, or nuke/prep/renders
     for prep (RotoPrep too: context.DEPARTMENT_ALIASES) and
     nuke/roto/renders for roto."""
     ctx = ctx or context.get()
@@ -184,21 +185,28 @@ _VERSION_TAIL_RE = re.compile(r"_v\d+$", re.IGNORECASE)
 
 
 def render_versions(ctx=None, script=None):
-    """Render folders on disk that a Write can render into again, newest
-    first: <renders>/<name>/ with a for_approval/ inside. Given a script,
-    only that script's own versions (same name up to _v0003)."""
+    """Versions a Write can render into, newest first: render folders on
+    disk (<renders>/<name>/ with a for_approval/ inside) and, given a
+    script, every version of it in its folder from v0001 on, rendered or
+    not. Given a script, only its own versions (same name up to _v0003)."""
     folder = renders_dir(ctx)
-    if not folder or not os.path.isdir(folder):
-        return []
+    names = set()
+    if folder and os.path.isdir(folder):
+        names.update(n for n in os.listdir(folder)
+                     if os.path.isdir(os.path.join(folder, n, FOR_APPROVAL)))
     prefix = None
     if script:
-        name = os.path.splitext(os.path.basename(script))[0]
-        prefix = _VERSION_TAIL_RE.sub("", name).lower()
+        stem, ext = os.path.splitext(os.path.basename(script))
+        prefix = _VERSION_TAIL_RE.sub("", stem).lower()
+        work = os.path.dirname(script)
+        if os.path.isdir(work):
+            names.update(os.path.splitext(n)[0] for n in os.listdir(work)
+                         if n.lower().endswith(ext.lower()))
     return sorted(
-        (n for n in os.listdir(folder)
-         if os.path.isdir(os.path.join(folder, n, FOR_APPROVAL))
-         and (prefix is None
-              or _VERSION_TAIL_RE.sub("", n).lower() == prefix)),
+        (n for n in names
+         if _VERSION_TAIL_RE.search(n) and (
+             prefix is None
+             or _VERSION_TAIL_RE.sub("", n).lower() == prefix)),
         reverse=True)
 
 

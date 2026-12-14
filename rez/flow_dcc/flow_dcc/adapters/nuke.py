@@ -292,7 +292,7 @@ def _add_flow_knobs(write):
         if "flow" not in knobs:
             write.addKnob(nuke.Tab_Knob("flow", "Flow"))
         follow = nuke.Boolean_Knob(FOLLOW, "Follow script version")
-        follow.setValue(True)
+        follow.setValue(False)                  # artist ticks it (lead feedback)
         follow.setTooltip("Ticked: saving a new script version renders to "
                           "the new version. Unticked: this Write keeps its "
                           "path.")
@@ -320,6 +320,11 @@ def _on_write_knob():
         _add_flow_knobs(node)
         pick = node[RENDER_VERSION]
         chosen = pick.value()
+        parts = current.split("/")
+        if chosen == SCRIPT_VERSION and not node[FOLLOW].value() and \
+                plates.FOR_APPROVAL in parts[1:]:
+            # Unticked (the default): show the version it is pinned to.
+            chosen = parts[parts.index(plates.FOR_APPROVAL) - 1]
         items = [SCRIPT_VERSION] + plates.render_versions(
             script=current_scene())
         if chosen not in items:

@@ -73,10 +73,10 @@ def test_the_write_path_follows_the_script_name():
     assert path.startswith(Ctx.entity_root + "/nuke/renders/")
     assert path.endswith(".%04d.exr") and "[value root.name]" in path
     named = plates.write_path(Ctx(), "/work/sh_comp_v0002.nk")
-    assert named == Ctx.entity_root + "/nuke/renders/sh_comp_v0002/" \
+    assert named == Ctx.entity_root + "/nuke/renders/delivery/sh_comp_v0002/" \
         "for_approval/sh_comp_v0002/sh_comp_v0002.%04d.exr"
     assert plates.workfile_for(named, "/work/sh_comp_v0002.nk") == \
-        Ctx.entity_root + "/nuke/renders/sh_comp_v0002/workfile/" \
+        Ctx.entity_root + "/nuke/renders/delivery/sh_comp_v0002/workfile/" \
         "sh_comp_v0002.nk"
     assert plates.workfile_for("/x/sh/sh.%04d.exr", "/w/sh.nk") is None
     Ctx.department = "prep"
@@ -93,11 +93,20 @@ def test_render_versions_lists_this_scripts_render_folders_newest_first():
         entity_root = shot
     for name in ("AD1030_jitesh_comp_v0001", "AD1030_jitesh_comp_v0003",
                  "AD1030_ravi_comp_v0002"):
-        os.makedirs(f"{shot}/nuke/renders/{name}/for_approval")
-    os.makedirs(f"{shot}/nuke/renders/AD1030_jitesh_comp_v0002/workfile")
+        os.makedirs(f"{shot}/nuke/renders/delivery/{name}/for_approval")
+    os.makedirs(f"{shot}/nuke/renders/delivery/AD1030_jitesh_comp_v0002/workfile")
     assert plates.render_versions(Ctx(), "/w/AD1030_jitesh_comp_v0004.nk") \
         == ["AD1030_jitesh_comp_v0003", "AD1030_jitesh_comp_v0001"]
     assert len(plates.render_versions(Ctx())) == 3
+    # Every script version from v0001 is offered, rendered or not.
+    for name in ("AD1030_jitesh_comp_v0002.nk", "AD1030_jitesh_comp_v0004.nk",
+                 "AD1030_jitesh_comp_v0004.nk.autosave",
+                 "AD1030_ravi_comp_v0005.nk", "notes.txt"):
+        _touch(shot, "nuke/comp/scene/" + name, 10)
+    assert plates.render_versions(
+        Ctx(), shot + "/nuke/comp/scene/AD1030_jitesh_comp_v0004.nk") == [
+        "AD1030_jitesh_comp_v0004", "AD1030_jitesh_comp_v0003",
+        "AD1030_jitesh_comp_v0002", "AD1030_jitesh_comp_v0001"]
     Ctx.entity_root = shot + "/missing"
     assert plates.render_versions(Ctx()) == []
 
@@ -252,16 +261,17 @@ def test_a_shot_tasks_first_script_is_built_and_saved_as_v0001():
         assert root["format"].value() == "Flow_640x480"     # named, no warning
         assert fake.added_formats == ["640 480 1.0 Flow_640x480"]
         assert write.inputs == [read]
-        assert write["file"].value() == env["FLOW_ENTITY_ROOT"] +             "/nuke/renders/AD1030_jitesh_comp_v0001/for_approval/"             "AD1030_jitesh_comp_v0001/AD1030_jitesh_comp_v0001.%04d.exr"
-        assert write[adapter.FOLLOW].value() is True
+        assert write["file"].value() == env["FLOW_ENTITY_ROOT"] + \
+            "/nuke/renders/delivery/AD1030_jitesh_comp_v0001/for_approval/" \
+            "AD1030_jitesh_comp_v0001/AD1030_jitesh_comp_v0001.%04d.exr"
+        assert write[adapter.FOLLOW].value() is False   # the artist ticks it
 
-        fake.allNodes = lambda *a: [write]          # Version Up re-points it
+        fake.allNodes = lambda *a: [write]          # unticked: Version Up keeps it
         adapter.save_scene(work + "AD1030_jitesh_comp_v0002.nk")
-        assert "/AD1030_jitesh_comp_v0002/" in write["file"].value()
-        write[adapter.FOLLOW].setValue(False)       # kept at v0002 on purpose
+        assert "/AD1030_jitesh_comp_v0001/" in write["file"].value()
+        write[adapter.FOLLOW].setValue(True)        # ticked: it follows
         adapter.save_scene(work + "AD1030_jitesh_comp_v0003.nk")
-        assert "/AD1030_jitesh_comp_v0002/" in write["file"].value()
-        write[adapter.FOLLOW].setValue(True)
+        assert "/delivery/AD1030_jitesh_comp_v0003/" in write["file"].value()
         del fake.saved[2:]
 
         existing = list(made)
@@ -341,7 +351,7 @@ def test_a_render_copies_its_script_into_workfile():
 def test_a_write_can_render_into_an_older_version_again():
     from flow_dcc.adapters import nuke as adapter
     shot = tempfile.mkdtemp().replace("\\", "/")
-    renders = shot + "/nuke/renders/"
+    renders = shot + "/nuke/renders/delivery/"
     for v in (1, 2):
         os.makedirs(f"{renders}sh_comp_v000{v}/for_approval")
     script = shot + "/nuke/comp/scene/sh_comp_v0003.nk"
@@ -382,7 +392,10 @@ def test_a_write_can_render_into_an_older_version_again():
         change(adapter.FOLLOW, True)            # ticking Follow goes back
         assert pick.value() == "script version"
         assert "/sh_comp_v0003/for_approval/" in write["file"].value()
-        other = _Node(file="/elsewhere/out.%04d.exr")
+        write[adapter.FOLLOW].setValue(False)   # unticked: the panel names it
+        change("showPanel")
+        assert pick.value() == "sh_comp_v0003"
+        other =_Node(file="/elsewhere/out.%04d.exr")
         fake.thisNode = lambda: other
         change("showPanel")
         assert adapter.RENDER_VERSION not in other.knobs()
@@ -419,7 +432,7 @@ def test_opening_an_old_script_points_its_write_at_for_approval():
     try:
         adapter._on_load()
         assert old["file"].value() == \
-            f"{renders}{name}/for_approval/{name}/{name}.%04d.exr"
+            f"{renders}delivery/{name}/for_approval/{name}/{name}.%04d.exr"
         assert other["file"].value() == "/elsewhere/out.%04d.exr"
     finally:
         del sys.modules["nuke"]
